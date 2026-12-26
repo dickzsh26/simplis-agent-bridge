@@ -23,18 +23,22 @@ if str(ROOT) not in sys.path:
 
 from src import mcp_server
 from src.auto_tune import auto_tune_compensator, format_eng_value, parse_eng_value, snap_to_e24
+from src.gui_bridge import validate_script_safety
 from src.jobs import JobManager
 from src.metrics import analyze_bode, analyze_power_stage, analyze_transient, measure_signals
 from src.runner import (
     TEMPLATES_DIR,
     _extract_child_component_paths,
     _infer_pop_warmup_tran,
+    _parse_spice_op_from_list,
     _rewrite_child_component_paths,
     lint_schematic,
     prepare_simplis_netlist,
+    prepare_spice_netlist,
 )
 from src.schematic_patcher import patch_schematic
 from src.sweep import _expand_cases, compute_mc_statistics, plot_mc_histogram
+from src.topology_summary import summarize_topology
 
 
 class TestSimplisAgentBridgeOffline(unittest.TestCase):
@@ -270,23 +274,85 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         self.assertIsNotNone(png)
         self.assertTrue(png.is_file() and png.stat().st_size > 2000)
 
-    def test_mcp_server_registers_13_tools(self) -> None:
+    def test_v03_script_guardrails_spice_and_topology_summary(self) -> None:
+        # Guarded exec_script static safety checks
+        self.assertEqual(validate_script_safety("Let _x = 1 + 2\nShow _x"), [])
+        self.assertTrue(len(validate_script_safety("Exit\nDeleteFile 'foo'")) >= 2)
+        self.assertTrue(len(validate_script_safety('SaveAs "C:/orig/a.sxsch"')) == 1)
+        self.assertEqual(validate_script_safety('SaveAs "workdir/job1/a.sxsch"'), [])
+
+        # SIMetrix SPICE netlist patching + OP list parser
+        spice_net = "* RC\nV1 IN 0 5\nR1 IN OUT 1k\nC1 OUT 0 1u\n.TRAN 1m\n.END\n"
+        patched = prepare_spice_netlist(spice_net, analyses=["op", "ac"], ac_spec="DEC 20 1 1Meg", extra_vars={"RVAL": "2k"})
+        self.assertIn(".OP", patched)
+        self.assertIn(".AC DEC 20 1 1Meg", patched)
+        self.assertIn("*.TRAN 1m", patched)
+        self.assertIn(".PARAM RVAL = 2k", patched)
+        op_vals = _parse_spice_op_from_list("Node    Voltage\n----    -------\nIN      5.0000\nOUT     2.5000\n")
+        self.assertEqual(op_vals, {"IN": 5.0, "OUT": 2.5})
+
+        # Reverse topology semantic extraction from synthetic ASCII .sxsch
+        sx = self.tmp / "rc_buck.sxsch"
+        sx.write_text(
+            ".SymbolLibrary\n"
+            ".Symbol\n"
+            'Attributes name="resz"\n'
+            'Pin name="P" order=1 x=0 y=0\n'
+            'Pin name="N" order=2 x=0 y=360\n'
+            ".EndSymbol\n"
+            ".Symbol\n"
+            'Attributes name="cap"\n'
+            'Pin name="P" order=1 x=0 y=0\n'
+            'Pin name="N" order=2 x=0 y=240\n'
+            ".EndSymbol\n"
+            ".Symbol\n"
+            'Attributes name="term"\n'
+            'Pin name="P" order=1 x=0 y=0\n'
+            ".EndSymbol\n"
+            ".Symbol\n"
+            'Attributes name="gnd"\n'
+            'Pin name="P" order=1 x=0 y=0\n'
+            ".EndSymbol\n"
+            ".EndSymbolLibrary\n"
+            ".Instance\nAttributes name=\"term\" x=0 y=0 orient=0\nProperty name=\"VALUE\" value=\"VIN\"\n.EndInstance\n"
+            ".Instance\nAttributes name=\"resz\" x=0 y=0 orient=0\nProperty name=\"REF\" value=\"R1\"\nProperty name=\"VALUE\" value=\"1k\"\n.EndInstance\n"
+            ".Instance\nAttributes name=\"cap\" x=240 y=360 orient=0\nProperty name=\"REF\" value=\"C1\"\nProperty name=\"VALUE\" value=\"1u\"\n.EndInstance\n"
+            ".Instance\nAttributes name=\"term\" x=240 y=360 orient=0\nProperty name=\"VALUE\" value=\"VOUT\"\n.EndInstance\n"
+            ".Instance\nAttributes name=\"gnd\" x=240 y=600 orient=0\n.EndInstance\n"
+            "Wire x1=0 y1=360 x2=240 y2=360\n"
+            'Text value=".SIMULATOR SIMETRIX\\n.OP\\n.AC DEC 20 1 1Meg\\n.SIMULATOR DEFAULT"\n',
+            encoding="utf-8",
+        )
+        topo = summarize_topology(sx)
+        self.assertTrue(topo["ok"])
+        self.assertEqual(topo["stats"]["components"], 2)
+        self.assertIn("VOUT", topo["net_connectivity"])
+        self.assertIn("R1.N", topo["net_connectivity"]["VOUT"])
+        self.assertIn("C1.P", topo["net_connectivity"]["VOUT"])
+        self.assertIn("GND", topo["net_connectivity"])
+
+    def test_mcp_server_registers_18_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())
         names = sorted(t.name for t in tools)
         expected = sorted(
             [
                 "simplis_check_env",
+                "simplis_gui_control",
+                "simplis_get_active_context",
                 "simplis_inspect_hierarchy",
                 "simplis_lint_schematic",
+                "simplis_summarize_topology",
                 "simplis_search_library",
                 "simplis_patch_schematic",
                 "simplis_run_sim",
+                "simplis_query_results",
                 "simplis_extract_metrics",
                 "simplis_measure",
                 "simplis_sweep_params",
                 "simplis_auto_tune",
                 "simplis_jobs",
                 "simplis_build_schematic",
+                "simplis_exec_script",
                 "simplis_diagnose_log",
             ]
         )

@@ -24,23 +24,28 @@ Python executable: `python` (Python 3.11+ with `requirements.txt` installed)
 
 ## 2. Preferred Entry Points (MCP Tools & Equivalent CLI)
 
-### Option A: Local MCP Server (`simplis`, 13 tools)
+### Option A: Local MCP Server (`simplis`, 18 tools)
 If the `simplis` MCP server is connected, prefer calling its structured tools directly (avoids Windows PowerShell quoting issues). Zero-GUI read-only tools work even when SIMetrix GUI is closed:
 
 | MCP Tool | GUI Needed | Purpose |
 | --- | :---: | --- |
 | `simplis_check_env` | Optional | Verify SIMetrix install, running GUI PID, 4s liveness ping, `config.yaml` |
-| `simplis_inspect_hierarchy` | No | Read-only inspect multi-level `.sxsch`/`.sxcmp` tree, `.VAR`/`.GLOBALVAR` table, instances & probes |
+| `simplis_gui_control` | Yes | List SIMetrix windows, dismiss modal/error/status popups, or capture live window PNG snapshot |
+| `simplis_get_active_context` | Yes | Query open schematics, active schematic path, selected REFs, and loaded memory groups |
+| `simplis_inspect_hierarchy` | No | Read-only inspect multi-level `.sxsch`/`.sxcmp` tree, `.VAR`/`.GLOBALVAR` table, instances & probes (`schematic="active"` supported) |
 | `simplis_lint_schematic` | No | Static schematic/hierarchy lint + cross-layer `.VAR`/`.GLOBALVAR` effective override resolver |
+| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin connectivity extractor for unfamiliar `.sxsch` files |
 | `simplis_search_library` | No | Search local `.sxslb` symbols & `.lb`/`.lib` subcircuits (with pin/template & calibrated alias status) |
 | `simplis_patch_schematic` | ASCII: No / Mount: Yes | Safe incremental patcher (`set_prop`, `set_var`, `strip_print_all`, `disable_probe`, `add_vprobe`, `add_shunt_rc`, `add_ac_injection`) |
-| `simplis_run_sim` | Yes | Run isolated POP / AC / TRAN with `auto_pop_init` (`.TRAN` warm-up + `.OPTIONS POP_USE_TRAN_SNAPSHOT` auto-recovery) |
+| `simplis_run_sim` | Yes | Run isolated **SIMPLIS** (POP/AC/TRAN + POP snapshot auto-recovery) or **SIMetrix SPICE** (`.OP`/`.DC`/`.AC`/`.TRAN`), supports `schematic="active"` |
+| `simplis_query_results` | Yes | Zero-rerun query/export/operating-point summary on existing memory groups or disk `.sxdat` files |
 | `simplis_extract_metrics` | No | Extract AC `fc`/`PM`/`GM` + TRAN `Vout`/`Vpp`/load-step/SS/multiphase metrics & PNGs (`return_image=True` inline) |
 | `simplis_measure` | No | Custom `.meas`-like AST expression engine (`rms`/`avg`/`integ`/`freq`/`duty`) + power-stage stress / efficiency / ZVS check |
 | `simplis_sweep_params` | Yes | Run Grid / Corner / Monte Carlo + Worst-Case sweeps (3σ yield & histogram; supports `async_mode=True`) |
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator optimizer + E24 snapping + before/after Bode PNG (supports `async_mode=True` & `return_image=True`) |
 | `simplis_jobs` | No | List, check progress/status, or cancel asynchronous background jobs (`action="list"|"status"|"cancel"`) |
 | `simplis_build_schematic` | Yes | Compile YAML spec -> Dual-Rail/isolated-LLC/zoned `.sxsch` + `Netlist /diag` + PNG preview (`return_image=True` inline) |
+| `simplis_exec_script` | Yes | Guarded native `.sxscr` script escape hatch with timeout, safety checks & variable capture |
 | `simplis_diagnose_log` | No | Categorize SIMPLIS `.err` / `.dbg` failures into actionable fix hints |
 
 ### Option B: Direct CLI

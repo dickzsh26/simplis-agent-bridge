@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-13%20tools%20(stdio)-teal.svg)](#local-mcp-server-13-tools)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-18%20tools%20(stdio)-teal.svg)](#local-mcp-server-18-tools)
 
 English | [简体中文](README_zh.md)
 
@@ -21,7 +21,7 @@ SIMetrix/SIMPLIS <= 9.1 does not provide an embedded Python API (`import simetri
 1. **Zero Source Contamination**: Never modifies user schematics, sub-blocks, or libraries (safe on read-only UNC/NAS vaults). Every simulation stages isolated copies into `workdir/<job_id>/` — including multi-level `.sxcmp`/`.sxsch` trees and `.INCLUDE`/`.LIB` files.
 2. **Closed-Loop Verification & Auto-Tuning**: Drive POP / AC Bode / TRAN simulations, automatically recover non-convergent POP via native `.TRAN` warm-up + `.OPTIONS POP_USE_TRAN_SNAPSHOT`, extract power-electronics metrics ($f_c$, PM, GM, ripple, soft-start, load-step, ZVS, efficiency), and auto-tune compensators in log-space with E24 snapping.
 3. **Deterministic Schematic Generation & Patching**: Decouple the LLM from fragile canvas coordinates via `YAML topology spec -> deterministic layout compiler -> .sxscr -> .sxsch + Netlist /diag audit`, using empirically calibrated local symbol pin coordinates (`pin_calibrator.py`), plus safe incremental patching (`schematic_patcher.py`) on existing schematics.
-4. **13-Tool Local MCP Server (`stdio`)**: Zero listening ports, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports background async jobs (`simplis_jobs`) and optional inline MCP `ImageContent` (`return_image=True`).
+4. **18-Tool Local MCP Server (`stdio`)**: Zero listening ports, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports active-window awareness (`schematic="active"`), GUI window governance & live snapshots (`simplis_gui_control`), zero-rerun `.sxdat` waveform querying (`simplis_query_results`), dual SIMPLIS / SIMetrix SPICE engines, background async jobs (`simplis_jobs`), and optional inline MCP `ImageContent` (`return_image=True`).
 
 ---
 
@@ -97,24 +97,29 @@ python -X utf8 src/schematic_gen.py `
 
 ---
 
-## Local MCP Server (13 Tools)
+## Local MCP Server (18 Tools)
 
 `src/mcp_server.py` runs over `stdio` (starts/stops with your Agent client, zero background daemon ports).
 
 | MCP Tool | GUI Needed | Description |
 | :--- | :---: | :--- |
 | `simplis_check_env` | Optional | Verify SIMetrix installation, running GUI PIDs, 4 s liveness ping, and `config.yaml` |
-| `simplis_inspect_hierarchy` | No | Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees, `.VAR`/`.GLOBALVAR`, instances & probes |
+| `simplis_gui_control` | Yes | List SIMetrix windows, dismiss modal/error/status popups, or capture live window PNG snapshot (`return_image=True`) |
+| `simplis_get_active_context` | Yes | Query currently open schematics, active schematic path, selected REFs, and loaded memory data groups |
+| `simplis_inspect_hierarchy` | No | Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees, `.VAR`/`.GLOBALVAR`, instances & probes (supports `schematic="active"`) |
 | `simplis_lint_schematic` | No | Static schematic linter + cross-layer `.VAR`/`.GLOBALVAR` effective-value & shadowing resolver |
+| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin connectivity extractor for unfamiliar `.sxsch`/`.sxcmp` files |
 | `simplis_search_library` | No | Search local `.sxslb` symbols and `.lb`/`.lib` subcircuits (returns pins, templates & calibrated alias) |
 | `simplis_patch_schematic` | ASCII: No / Mount: Yes | Safe incremental patcher (`set_prop`, `set_var`, `strip_print_all`, `disable_probe`, `add_vprobe`, `add_shunt_rc`, `add_ac_injection`) |
-| `simplis_run_sim` | Yes | Isolated POP / AC / TRAN execution with silent GUI graph default and `auto_pop_init` snapshot recovery |
+| `simplis_run_sim` | Yes | Isolated **SIMPLIS** (POP/AC/TRAN + POP snapshot recovery) or **SIMetrix SPICE** (`.OP`/`.DC`/`.AC`/`.TRAN`) run; supports `schematic="active"` |
+| `simplis_query_results` | Yes | Zero-rerun inspection/export/operating-point summary from loaded memory groups or disk `.sxdat` files |
 | `simplis_extract_metrics` | No | AC Bode (`fc`/`PM`/`GM`) & TRAN (`Vout`/ripple/soft-start/load-step/multiphase) metrics + PNG (`return_image=True`) |
 | `simplis_measure` | No | Safe AST `.meas` expression engine (`rms`/`avg`/`integ`/`freq`/`duty`/`pp`/`pk`) + stress / efficiency / ZVS check |
 | `simplis_sweep_params` | Yes | Grid / Corner / Monte Carlo + Worst-Case sweep (3σ yield & histograms; supports `async_mode=True`) |
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator tuning + E24 snapping + before/after Bode PNG (`async_mode=True`, `return_image=True`) |
 | `simplis_jobs` | No | Manage async background jobs (`action="list"|"status"|"cancel"`) with persistent `status.json` |
 | `simplis_build_schematic` | Yes | Compile YAML spec -> Dual-Rail / isolated-LLC / template `.sxsch` + `Netlist /diag` (`return_image=True`) |
+| `simplis_exec_script` | Yes | Guarded native `.sxscr` script escape hatch with timeout, `AbortSIMPLIS`, and variable capture |
 | `simplis_diagnose_log` | No | Categorize SIMPLIS `.err` / `.dbg` logs into structured root causes and actionable fix hints |
 
 ### MCP Client Configuration (Claude Code / Antigravity / Cursor)
@@ -165,7 +170,9 @@ simplis-agent-bridge/
 │   └── SKILL.md                  # Reusable Agent Skill & SIMPLIS 9.1 troubleshooting playbook
 ├── src/
 │   ├── env_probe.py              # Environment, license & delivery-method probe
-│   ├── runner.py                 # Isolated staging, POP snapshot auto-recovery, static linter & dialog guard
+│   ├── gui_bridge.py             # GUI window governance, snapshots, active context, zero-rerun queries & guarded script exec
+│   ├── runner.py                 # Isolated staging, dual SIMPLIS/SPICE execution, POP snapshot recovery & static linter
+│   ├── topology_summary.py       # Zero-GUI reverse semantic topology & net-to-pin connectivity extractor
 │   ├── library_index.py          # Zero-GUI local .sxslb / .lb indexer & search
 │   ├── schematic_patcher.py      # Safe incremental ASCII / GUI schematic patcher
 │   ├── metrics.py                # Bode, TRAN, safe AST .meas evaluator, stress / efficiency / ZVS
@@ -174,8 +181,8 @@ simplis-agent-bridge/
 │   ├── jobs.py                   # Thread-backed async background job queue
 │   ├── pin_calibrator.py         # Empirical local symbol pin calibrator -> data/symbol_pins.json
 │   ├── schematic_gen.py          # Deterministic YAML -> .sxscr -> .sxsch compiler + Netlist /diag
-│   ├── mcp_server.py             # 13-tool FastMCP stdio server
-│   └── templates/                # Verified .sxscr script templates
+│   ├── mcp_server.py             # 18-tool FastMCP stdio server
+│   └── templates/                # Verified .sxscr script templates (SIMPLIS & SIMetrix SPICE)
 └── tests/
     └── test_offline.py           # Zero-GUI offline unit & regression test suite (CI-ready)
 ```

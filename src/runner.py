@@ -1279,6 +1279,114 @@ def prepare_simplis_netlist(
     return "\n".join("\n".join(b) for b in final_blocks) + "\n"
 
 
+def prepare_spice_netlist(
+    net_text: str,
+    analyses: list[str] | None = None,
+    ac_spec: str | None = None,
+    tran_spec: str | None = None,
+    dc_spec: str | None = None,
+    extra_vars: dict[str, str | float] | None = None,
+    suppress_gui_graph: bool = True,
+) -> str:
+    """Patch a SIMetrix SPICE netlist (`.OP` / `.DC` / `.AC` / `.TRAN` / `.PARAM` / `.VAR`)."""
+    lines = net_text.splitlines()
+    out_lines: list[str] = []
+    has_op = False
+    has_ac = False
+    has_tran = False
+    has_dc = False
+    subckt_depth = 0
+    matched_vars: set[str] = set()
+
+    for ln in lines:
+        st = ln.strip()
+        su = st.lstrip("*").strip().upper()
+        if su.startswith(".SUBCKT "):
+            subckt_depth += 1
+            out_lines.append(ln)
+            continue
+        if su.startswith(".ENDS"):
+            subckt_depth = max(0, subckt_depth - 1)
+            out_lines.append(ln)
+            continue
+
+        if subckt_depth == 0:
+            if suppress_gui_graph and su.startswith(".GRAPH"):
+                out_lines.append("*" + st.lstrip("*"))
+                continue
+            if extra_vars and re.match(r"^\.(?:PARAM|GLOBALVAR|VAR)\s+", st, re.I):
+                m_v = re.match(r"^\.(PARAM|GLOBALVAR|VAR)\s+([A-Za-z0-9_]+)\s*=", st, re.I)
+                if m_v:
+                    for k, v in extra_vars.items():
+                        if k.lower() == m_v.group(2).lower():
+                            ln = f".{m_v.group(1)} {m_v.group(2)} = {v}"
+                            matched_vars.add(k.lower())
+                            break
+            if analyses is not None:
+                if su == ".OP" or su.startswith(".OP "):
+                    has_op = True
+                    out_lines.append(".OP" if "op" in analyses else f"*{st.lstrip('*')}")
+                    continue
+                if su.startswith(".AC ") or su == ".AC":
+                    has_ac = True
+                    out_lines.append((f".AC {ac_spec}" if ac_spec else st.lstrip("*")) if "ac" in analyses else f"*{st.lstrip('*')}")
+                    continue
+                if su.startswith(".TRAN ") or su == ".TRAN":
+                    has_tran = True
+                    out_lines.append((f".TRAN {tran_spec}" if tran_spec else st.lstrip("*")) if "tran" in analyses else f"*{st.lstrip('*')}")
+                    continue
+                if su.startswith(".DC ") or su == ".DC":
+                    has_dc = True
+                    out_lines.append((f".DC {dc_spec}" if dc_spec else st.lstrip("*")) if "dc" in analyses else f"*{st.lstrip('*')}")
+                    continue
+        out_lines.append(ln)
+
+    injected: list[str] = []
+    for k, v in (extra_vars or {}).items():
+        if k.lower() not in matched_vars:
+            injected.append(f".PARAM {k} = {v}")
+    if analyses is not None:
+        if "op" in analyses and not has_op:
+            injected.append(".OP")
+        if "dc" in analyses and not has_dc and dc_spec:
+            injected.append(f".DC {dc_spec}")
+        if "ac" in analyses and not has_ac:
+            injected.append(f".AC {ac_spec or 'DEC 25 10 10Meg'}")
+        if "tran" in analyses and not has_tran:
+            injected.append(f".TRAN {tran_spec or '100u'}")
+
+    # Insert before .END if present
+    end_idx = len(out_lines)
+    for i in range(len(out_lines) - 1, -1, -1):
+        if out_lines[i].strip().upper() == ".END":
+            end_idx = i
+            break
+    final = out_lines[:end_idx] + injected + out_lines[end_idx:]
+    return "\n".join(final) + "\n"
+
+
+def _parse_spice_op_from_list(list_text: str) -> dict[str, float]:
+    """Extract DC node voltages / branch currents from a SIMetrix SPICE `.lst` file."""
+    op: dict[str, float] = {}
+    in_table = False
+    for ln in list_text.splitlines():
+        s = ln.strip()
+        if "node" in s.lower() and "voltage" in s.lower():
+            in_table = True
+            continue
+        if in_table:
+            if not s or s.startswith("---"):
+                continue
+            m = re.match(r"^([A-Za-z0-9_#$.:-]+)\s+([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)$", s)
+            if m:
+                op[m.group(1)] = round(float(m.group(2)), 6)
+            elif "source" in s.lower() or "current" in s.lower():
+                continue
+            elif len(op) > 0 and ":" in s:
+                in_table = False
+    return op
+
+
 def _parse_kv_file(path: Path) -> dict[str, str]:
     kv: dict[str, str] = {}
     if not path.is_file():
@@ -1600,6 +1708,237 @@ class SimplisRunner:
                 exit_code = None
         return False, meta, err_text, dbg_text, diags, exit_code
 
+    def _run_simetrix_spice(
+        self,
+        *,
+        job_id: str,
+        job_dir: Path,
+        t0: float,
+        schematic: Path | str | None,
+        deck: Path | str | None,
+        analyses: list[str] | None,
+        comp_params: dict[str, str | float] | None,
+        var_overrides: dict[str, str | float] | None,
+        ac_spec: str | None,
+        tran_spec: str | None,
+        dc_spec: str | None,
+        tran_signals: dict[str, str] | None,
+        bode_ratio: tuple[str, str] | None,
+        timeout_s: float,
+        suppress_gui_graph: bool,
+    ) -> SimulationResult:
+        """Run a native SIMetrix SPICE simulation (`.OP` / `.DC` / `.AC` / `.TRAN`) via `Run /noerr /noStatus`."""
+        staged_files: list[Path] = []
+        raw_net_path = job_dir / "circuit_spice_raw.net"
+
+        if schematic:
+            src_schem = Path(os.path.expandvars(os.path.expanduser(str(schematic)))).resolve()
+            subblock_props = {k: v for k, v in (comp_params or {}).items() if ":" in k}
+            top_comp_props = {k: v for k, v in (comp_params or {}).items() if ":" not in k}
+            staged_schem, staged_files = stage_schematic_tree(
+                src_schem, job_dir, var_overrides=var_overrides, subblock_prop_overrides=subblock_props or None
+            )
+            net_done = job_dir / f"done_spicenet_{job_id}.flag"
+            net_scr = job_dir / "stage1_spice_netlist.sxscr"
+            net_scr.write_text(
+                "\n".join(
+                    [
+                        f"* SIMetrix SPICE netlist stage ({job_id})",
+                        f'OpenSchem "{sx_path(staged_schem)}"',
+                        "SelectSimulator SIMetrix",
+                        self._build_prop_override_lines(top_comp_props),
+                        "Save /noerr" if top_comp_props else "* (no save needed)",
+                        f'Netlist /noerr "{sx_path(raw_net_path)}"',
+                        "CloseSheet /noerr /force",
+                        f'Show /plain /force /file "{sx_path(net_done)}" \'SPICE_NET_DONE\'',
+                    ]
+                )
+                + "\n",
+                encoding="ascii",
+            )
+            self.dispatch_script(net_scr, timeout_s=min(timeout_s, 30.0))
+            if not self._wait_flag(net_done, timeout_s=min(timeout_s, 30.0)):
+                return SimulationResult(
+                    job_id=job_id,
+                    job_dir=str(job_dir),
+                    ok=False,
+                    status="TIMEOUT",
+                    elapsed_s=round(time.monotonic() - t0, 2),
+                    staged_files=[str(p) for p in staged_files],
+                    errors=["Timed out waiting for SIMetrix SPICE netlist stage."],
+                )
+            if not raw_net_path.is_file() or raw_net_path.stat().st_size == 0:
+                return SimulationResult(
+                    job_id=job_id,
+                    job_dir=str(job_dir),
+                    ok=False,
+                    status="NETLIST_ERROR",
+                    elapsed_s=round(time.monotonic() - t0, 2),
+                    staged_files=[str(p) for p in staged_files],
+                    errors=["SIMetrix SPICE netlist generation failed."],
+                )
+        else:
+            src_deck = Path(os.path.expandvars(os.path.expanduser(str(deck)))).resolve()
+            shutil.copy2(src_deck, raw_net_path)
+
+        raw_net_text = raw_net_path.read_text(encoding="utf-8", errors="replace")
+        probes = discover_probes_from_netlist(raw_net_text)
+        patched_net_path = job_dir / "circuit_spice.net"
+        patched_net_path.write_text(
+            prepare_spice_netlist(
+                raw_net_text,
+                analyses=analyses,
+                ac_spec=ac_spec,
+                tran_spec=tran_spec,
+                dc_spec=dc_spec,
+                extra_vars=var_overrides,
+                suppress_gui_graph=suppress_gui_graph,
+            ),
+            encoding="utf-8",
+        )
+
+        list_path = job_dir / "circuit_spice.lst"
+        meta_path = job_dir / "spice_meta.txt"
+        done_path = job_dir / f"done_spice_{job_id}.flag"
+        vecs_ac = job_dir / "vecs_ac.txt"
+        vecs_tran = job_dir / "vecs_tran.txt"
+        vecs_op = job_dir / "vecs_op.txt"
+        ac_csv = job_dir / "ac_bode.csv"
+        tran_csv = job_dir / "tran.csv"
+
+        exp_lines = ["Let _ac_exp_err = 'SKIPPED'", "Let _tran_exp_err = 'SKIPPED'"]
+        ratio = bode_ratio or probes.bode_ratio
+        if ratio:
+            num, den = ratio
+            exp_lines.extend(
+                [
+                    "if _ac_grp <> '' then",
+                    "  Let _ac_avail = VectorsInGroup(_ac_grp)",
+                    f"  if Search(_ac_avail, '{num}') >= 0 AND Search(_ac_avail, '{den}') >= 0 then",
+                    f"    Let _ac_r = Vec('{num}', _ac_grp) / Vec('{den}', _ac_grp)",
+                    "    Let _ac_g = db(_ac_r)",
+                    "    Let _ac_p = ph(_ac_r)",
+                    f'    Show /noerr /force /names "gain_db;phase_deg" /csv "{sx_path(ac_csv)}" _ac_g, _ac_p',
+                    "    Let _ac_exp_err = GetLastError()",
+                    "  endif",
+                    "endif",
+                ]
+            )
+        elif tran_signals and (analyses is None or "ac" in analyses):
+            # Export magnitude & phase of first signal in tran_signals if AC without bode_ratio
+            first_lbl, first_vec = next(iter(tran_signals.items()))
+            exp_lines.extend(
+                [
+                    "if _ac_grp <> '' then",
+                    "  Let _ac_avail = VectorsInGroup(_ac_grp)",
+                    f"  if Search(_ac_avail, '{first_vec}') >= 0 then",
+                    f"    Let _ac_s = Vec('{first_vec}', _ac_grp)",
+                    "    Let _ac_g = db(_ac_s)",
+                    "    Let _ac_p = ph(_ac_s)",
+                    f'    Show /noerr /force /names "gain_db;phase_deg" /csv "{sx_path(ac_csv)}" _ac_g, _ac_p',
+                    "    Let _ac_exp_err = GetLastError()",
+                    "  endif",
+                    "endif",
+                ]
+            )
+        else:
+            ac_csv = None
+
+        sigs = tran_signals if tran_signals is not None else probes.tran_vectors
+        if sigs:
+            vlets, vvars, names = [], [], []
+            exp_lines.extend(["if _tran_grp <> '' then", "  Let _ta = VectorsInGroup(_tran_grp)", "  Let _tok = 1"])
+            for i, (lbl, vname) in enumerate(sigs.items()):
+                exp_lines.extend([f"  if Search(_ta, '{vname}') < 0 then", "    Let _tok = 0", "  endif"])
+                vlets.append(f"    Let _tv{i} = Vec('{vname}', _tran_grp)")
+                vvars.append(f"_tv{i}")
+                names.append(lbl)
+            exp_lines.append("  if _tok = 1 then")
+            exp_lines.extend(vlets)
+            exp_lines.append(f'    Show /noerr /force /names "{";".join(names)}" /csv "{sx_path(tran_csv)}" {", ".join(vvars)}')
+            exp_lines.append("    Let _tran_exp_err = GetLastError()")
+            exp_lines.append("  endif")
+            exp_lines.append("endif")
+        else:
+            tran_csv = None
+
+        vec_dump = "\n".join(
+            [
+                "if _ac_grp <> '' then",
+                f'  Show /plain /force /file "{sx_path(vecs_ac)}" VectorsInGroup(_ac_grp)',
+                "endif",
+                "if _tran_grp <> '' then",
+                f'  Show /plain /force /file "{sx_path(vecs_tran)}" VectorsInGroup(_tran_grp)',
+                "endif",
+                "if _op_grp <> '' then",
+                f'  Show /plain /force /file "{sx_path(vecs_op)}" VectorsInGroup(_op_grp)',
+                "endif",
+            ]
+        )
+
+        tmpl = (TEMPLATES_DIR / "run_spice.sxscr.tmpl").read_text(encoding="utf-8")
+        scr = job_dir / "stage2_run_spice.sxscr"
+        scr.write_text(
+            tmpl.format(
+                job_id=job_id,
+                list_path=sx_path(list_path),
+                netlist_path=sx_path(patched_net_path),
+                export_blocks="\n".join(exp_lines),
+                meta_path=sx_path(meta_path),
+                vec_dump_blocks=vec_dump,
+                done_flag_path=sx_path(done_path),
+            ),
+            encoding="ascii",
+        )
+
+        rem = max(10.0, timeout_s - (time.monotonic() - t0))
+        self.dispatch_script(scr, timeout_s=min(rem, 25.0))
+        if not self._wait_flag(done_path, timeout_s=rem):
+            return SimulationResult(
+                job_id=job_id,
+                job_dir=str(job_dir),
+                ok=False,
+                status="TIMEOUT",
+                elapsed_s=round(time.monotonic() - t0, 2),
+                netlist_path=str(patched_net_path),
+                errors=[f"Timed out after {timeout_s:.1f}s waiting for SIMetrix SPICE completion."],
+            )
+
+        meta = _parse_kv_file(meta_path)
+        list_txt = list_path.read_text(encoding="utf-8", errors="replace") if list_path.is_file() else ""
+        op_vals = _parse_spice_op_from_list(list_txt)
+        if op_vals:
+            meta["OP_NODE_VOLTAGES"] = json.dumps(op_vals, ensure_ascii=False)
+
+        spice_errors = [ln.strip() for ln in list_txt.splitlines() if re.search(r"^\*{2,}\s*error|fatal error", ln, re.I)]
+        if meta.get("RUN_ERR") not in (None, "", "OK"):
+            spice_errors.append(f"Run returned: {meta['RUN_ERR']}")
+
+        ac_out = str(ac_csv) if ac_csv and ac_csv.is_file() and ac_csv.stat().st_size > 0 else None
+        tran_out = str(tran_csv) if tran_csv and tran_csv.is_file() and tran_csv.stat().st_size > 0 else None
+        ok = (not spice_errors) and (bool(ac_out) or bool(tran_out) or bool(op_vals) or bool(meta.get("NEW_GROUPS")))
+
+        return SimulationResult(
+            job_id=job_id,
+            job_dir=str(job_dir),
+            ok=ok,
+            status="OK" if ok else "SPICE_ERROR",
+            elapsed_s=round(time.monotonic() - t0, 2),
+            simplis_exit_code=0 if ok else 1,
+            ac_csv=ac_out,
+            tran_csv=tran_out,
+            netlist_path=str(patched_net_path),
+            err_log_path=str(list_path) if list_path.is_file() else None,
+            groups={
+                "ac": meta.get("AC_GROUP", ""),
+                "tran": meta.get("TRAN_GROUP", ""),
+                "op": meta.get("OP_GROUP", ""),
+            },
+            staged_files=[str(p) for p in staged_files],
+            errors=spice_errors,
+            meta=meta,
+        )
+
     def run(
         self,
         schematic: Path | str | None = None,
@@ -1610,6 +1949,7 @@ class SimplisRunner:
         pp_params: dict[str, str | float] | None = None,
         ac_spec: str | None = None,
         tran_spec: str | None = None,
+        dc_spec: str | None = None,
         psp_npt: int | None = None,
         tran_signals: dict[str, str] | None = None,
         bode_ratio: tuple[str, str] | None = None,
@@ -1621,16 +1961,32 @@ class SimplisRunner:
         suppress_gui_graph: bool = True,
         auto_pop_init: bool = True,
         pop_warmup_tran: str | None = None,
+        simulator: str = "simplis",
     ) -> SimulationResult:
-        """Run an isolated SIMPLIS simulation job and return structured paths + diagnostics."""
+        """Run an isolated SIMPLIS or SIMetrix SPICE simulation job and return structured paths + diagnostics."""
         t0 = time.monotonic()
         timeout_s = timeout_s or self.default_timeout_s
         job_id = job_id or f"job_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         job_dir = (self.workdir / job_id).resolve()
         job_dir.mkdir(parents=True, exist_ok=True)
 
+        if isinstance(schematic, str) and schematic.strip().lower() == "active":
+            from src.gui_bridge import get_active_context
+
+            ctx = get_active_context(self.config_path)
+            if not ctx.get("ok") or not ctx.get("active_schematic"):
+                return SimulationResult(
+                    job_id=job_id,
+                    job_dir=str(job_dir),
+                    ok=False,
+                    status="ENV_ERROR",
+                    elapsed_s=round(time.monotonic() - t0, 2),
+                    errors=["No active schematic is currently open in SIMetrix GUI."],
+                )
+            schematic = ctx["active_schematic"]
+
         if not schematic and not deck:
-            raise ValueError("Provide either `schematic` (.sxsch) or `deck` (.net/.deck).")
+            raise ValueError("Provide either `schematic` (.sxsch or 'active') or `deck` (.net/.deck).")
 
         try:
             self.ensure_gui_running()
@@ -1642,6 +1998,25 @@ class SimplisRunner:
                 status="ENV_ERROR",
                 elapsed_s=round(time.monotonic() - t0, 2),
                 errors=[str(exc)],
+            )
+
+        if simulator.strip().lower() in ("simetrix", "spice"):
+            return self._run_simetrix_spice(
+                job_id=job_id,
+                job_dir=job_dir,
+                t0=t0,
+                schematic=schematic,
+                deck=deck,
+                analyses=analyses,
+                comp_params=comp_params,
+                var_overrides=var_overrides,
+                ac_spec=ac_spec,
+                tran_spec=tran_spec,
+                dc_spec=dc_spec,
+                tran_signals=tran_signals,
+                bode_ratio=bode_ratio,
+                timeout_s=timeout_s,
+                suppress_gui_graph=suppress_gui_graph,
             )
 
         staged_files: list[Path] = []
@@ -1887,6 +2262,14 @@ class SimplisRunner:
                 )
 
         # Stage 4: Collect outputs, logs & diagnostics
+        # Quietly dismiss any non-modal SIMPLIS error/status windows left open by failed POP/preprocess passes
+        if suppress_gui_graph:
+            try:
+                from src.gui_bridge import dismiss_simetrix_windows
+
+                dismiss_simetrix_windows(include_error_windows=True, config_path=self.config_path)
+            except Exception:
+                pass
         err_log = Path(f"{deck_path}.err")
         dbg_log = Path(f"{deck_path}.dbg")
         errors = [d["message"] for d in diags if d["severity"] == "error"]
