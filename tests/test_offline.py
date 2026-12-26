@@ -1,0 +1,297 @@
+"""Zero-GUI offline unit & regression test suite for simplis-agent-bridge.
+
+Runs cleanly on any OS / CI runner (Windows, Linux, macOS) with Python 3.11+ without
+requiring a local SIMetrix/SIMPLIS installation.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src import mcp_server
+from src.auto_tune import auto_tune_compensator, format_eng_value, parse_eng_value, snap_to_e24
+from src.jobs import JobManager
+from src.metrics import analyze_bode, analyze_power_stage, analyze_transient, measure_signals
+from src.runner import (
+    TEMPLATES_DIR,
+    _extract_child_component_paths,
+    _infer_pop_warmup_tran,
+    _rewrite_child_component_paths,
+    lint_schematic,
+    prepare_simplis_netlist,
+)
+from src.schematic_patcher import patch_schematic
+from src.sweep import _expand_cases, compute_mc_statistics, plot_mc_histogram
+
+
+class TestSimplisAgentBridgeOffline(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="simplis_bridge_ci_"))
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_hierarchy_attributes_order_and_quoting(self) -> None:
+        sample = (
+            'Attributes path="sub/A.sxcmp" type="component" name="A"\n'
+            'Attributes type=component path="sub/B.sxcmp"\n'
+            'Attributes type="schematic" path="sub/C.sxsch"\n'
+        )
+        paths = _extract_child_component_paths(sample)
+        self.assertEqual(paths, ["sub/A.sxcmp", "sub/B.sxcmp", "sub/C.sxsch"])
+        rewritten = _rewrite_child_component_paths(sample, {"sub/B.sxcmp": "../_ext/B.sxcmp"})
+        self.assertIn('path="../_ext/B.sxcmp"', rewritten)
+
+    def test_pop_snapshot_and_template_rendering(self) -> None:
+        net = "* demo\n.POP TRIG_GATE={TRIG_GATE} TRIG_COND=0_TO_1 MAX_PERIOD=12u\n.AC DEC 20 100 200k\nX1 1 2 PERIODIC_OP\n"
+        self.assertEqual(_infer_pop_warmup_tran(net), "2m 0")
+        patched = prepare_simplis_netlist(net, analyses=["pop", "ac"], pop_use_tran_snapshot=True)
+        self.assertIn(".OPTIONS POP_USE_TRAN_SNAPSHOT", patched)
+        self.assertIn("X1.!D_CYCLE", patched)
+        tmpl = (TEMPLATES_DIR / "run_deck.sxscr.tmpl").read_text(encoding="utf-8")
+        rendered_fresh = tmpl.format(
+            job_id="j1",
+            pp_params_clause="",
+            input_net_path="a.net",
+            deck_path="a.deck",
+            fresh_switch="/fresh",
+            export_blocks="",
+            meta_path="m.txt",
+            vec_dump_blocks="",
+            done_flag_path="d.flag",
+        )
+        rendered_snap = tmpl.format(
+            job_id="j1",
+            pp_params_clause="",
+            input_net_path="a.net",
+            deck_path="a.deck",
+            fresh_switch="",
+            export_blocks="",
+            meta_path="m.txt",
+            vec_dump_blocks="",
+            done_flag_path="d.flag",
+        )
+        self.assertIn("RunSIMPLIS /noerr /fresh /noHistory", rendered_fresh)
+        self.assertNotIn("/fresh", rendered_snap)
+
+    def test_static_linter_and_var_resolution(self) -> None:
+        child = self.tmp / "sub.sxcmp"
+        child.write_text('Text value=".VAR FSW = 500k\\n.GLOBALVAR VIN = 10"\n', encoding="utf-8")
+        top = self.tmp / "top.sxsch"
+        top.write_text(
+            'Attributes path="sub.sxcmp" type="component"\n'
+            'Attributes type=component path="missing.sxcmp"\n'
+            'Text value=".SIMULATOR SIMPLIS\\n.GLOBALVAR FSW = 800k\\n.GLOBALVAR VIN = 12\\n'
+            '.PRINT ALL\\n.AC DEC 20 1k 100k\\n.TRAN 100u 0\\n.SIMULATOR DEFAULT"\n',
+            encoding="utf-8",
+        )
+        res = lint_schematic(top)
+        codes = {i["code"] for i in res["issues"]}
+        self.assertFalse(res["ok"])
+        self.assertTrue(
+            {"MISSING_CHILD_BLOCK", "PRINT_ALL_BLOAT", "MISSING_PSP_NPT", "AC_WITHOUT_POP", "SHADOWED_VAR", "CONFLICTING_GLOBALVAR"}
+            <= codes
+        )
+        self.assertEqual(res["resolved_vars"]["FSW"]["effective_value"], "800k")
+        self.assertTrue(res["resolved_vars"]["FSW"]["shadowed"])
+
+    def test_ascii_schematic_patcher(self) -> None:
+        src = self.tmp / "base.sxsch"
+        dst = self.tmp / "patched.sxsch"
+        src.write_text(
+            '.Instance\n'
+            'Property name="REF" value="C_OUT"\n'
+            'Property name="VALUE" value="47u"\n'
+            '.EndInstance\n'
+            'Text value=".SIMULATOR SIMPLIS\\n.PRINT ALL\\n.OPTIONS PSP_NPT=1001\\n.SIMULATOR DEFAULT"\n',
+            encoding="utf-8",
+        )
+        res = patch_schematic(
+            src,
+            dst,
+            [
+                {"op": "set_prop", "ref": "C_OUT", "prop": "VALUE", "value": "68u"},
+                {"op": "set_var", "name": "VID", "value": "1.05"},
+                {"op": "strip_print_all"},
+                {"op": "set_f11_directive", "prefix": ".OPTIONS PSP_NPT", "line": ".OPTIONS PSP_NPT=4001"},
+                {"op": "add_f11_probe", "net": "COMP", "label": "COMP"},
+            ],
+        )
+        self.assertTrue(res["ok"])
+        txt = dst.read_text(encoding="utf-8")
+        self.assertIn('value="68u"', txt)
+        self.assertIn(".GLOBALVAR VID = 1.05", txt)
+        self.assertIn("*.PRINT ALL", txt)
+        self.assertIn(".OPTIONS PSP_NPT=4001", txt)
+        self.assertIn(".PRINT V(#COMP)", txt)
+
+    def test_metrics_bode_tran_measure_and_zvs(self) -> None:
+        # Synthetic Bode CSV (single-pole-like loop crossing 0 dB near 50 kHz with ~65 deg PM)
+        freq = np.logspace(2, 6, 81)
+        gain_db = 40.0 - 20.0 * np.log10(np.sqrt(1.0 + (freq / 500.0) ** 2))
+        phase_deg = 90.0 - 25.0 * (freq / 5e4) / (1.0 + freq / 5e4)
+        ac_csv = self.tmp / "bode.csv"
+        with ac_csv.open("w", encoding="utf-8") as fh:
+            fh.write("freq,gain_db,phase_deg\n")
+            for f, g, p in zip(freq, gain_db, phase_deg):
+                fh.write(f"{f:.6e},{g:.4f},{p:.4f}\n")
+        bm = analyze_bode(ac_csv)
+        self.assertIsNotNone(bm.crossover_freq_khz)
+        self.assertAlmostEqual(bm.crossover_freq_khz or 0.0, 50.0, delta=2.0)
+        self.assertTrue(bm.stable)
+
+        # Synthetic ZVS + efficiency TRAN CSV
+        t = np.linspace(0.0, 100e-6, 5001)
+        fsw = 100e3
+        ph = (t * fsw) % 1.0
+        gate = np.where(ph < 0.45, 10.0, 0.0)
+        vds = np.where((ph < 0.48) | (ph > 0.96), 0.2, 400.0)
+        i_tank = 5.0 * np.sin(2 * np.pi * fsw * t - 0.6)
+        vout = 12.0 + 0.05 * np.sin(2 * np.pi * 2 * fsw * t)
+        tran_csv = self.tmp / "tran.csv"
+        with tran_csv.open("w", encoding="utf-8") as fh:
+            fh.write("time,VIN,IIN,VOUT,ILOAD,GATE,VDS,I_TANK\n")
+            for i in range(len(t)):
+                fh.write(f"{t[i]:.9e},400.0,0.8,{vout[i]:.5f},25.0,{gate[i]:.2f},{vds[i]:.2f},{i_tank[i]:.5f}\n")
+
+        tm = analyze_transient(tran_csv)
+        self.assertAlmostEqual(tm.vout_mean_v, 12.0, delta=0.02)
+        self.assertAlmostEqual(tm.ripple_vpp_mv, 100.0, delta=5.0)
+
+        mres = measure_signals(
+            tran_csv,
+            {
+                "eff_pct": "100 * avg(VOUT * ILOAD) / avg(VIN * IIN)",
+                "itank_rms": "rms(I_TANK)",
+                "fsw_khz": "freq(GATE) / 1000",
+                "duty": "duty(GATE)",
+            },
+            t_start_us=20.0,
+            t_end_us=100.0,
+        )
+        self.assertTrue(mres["ok"])
+        self.assertAlmostEqual(mres["results"]["eff_pct"], 93.75, delta=0.2)
+        self.assertAlmostEqual(mres["results"]["itank_rms"], 5.0 / math.sqrt(2), delta=0.1)
+        self.assertAlmostEqual(mres["results"]["fsw_khz"], 100.0, delta=1.0)
+        self.assertAlmostEqual(mres["results"]["duty"], 0.45, delta=0.02)
+
+        # AST sandbox blocks arbitrary code execution
+        bad = measure_signals(tran_csv, {"bad": "__import__('os').system('echo hi')"})
+        self.assertFalse(bad["ok"])
+
+        ps = analyze_power_stage(tran_csv, vds_col="VDS", gate_col="GATE", i_tank_col="I_TANK")
+        self.assertTrue(ps["zvs"]["zvs_achieved"])
+
+    def test_auto_tune_e24_and_convergence(self) -> None:
+        self.assertEqual(snap_to_e24(14700.0), 15000.0)
+        self.assertEqual(snap_to_e24(485e-12), 470e-12)
+        self.assertEqual(format_eng_value(parse_eng_value("15k")), "15k")
+
+        def mock_plant(vals: dict[str, float], _idx: int) -> dict:
+            rc, cc = vals["R_C.VALUE"], vals["C_C.VALUE"]
+            fc = 80.0 * (rc / 15e3) ** 0.7
+            pm = 65.0 - 25.0 * abs(math.log10((rc * cc) / 15e-6))
+            gm = 16.0 - 4.0 * math.log10(max(0.1, rc / 15e3))
+            return {
+                "ok": True,
+                "bode": {
+                    "crossover_freq_khz": round(fc, 2),
+                    "phase_margin_deg": round(pm, 2),
+                    "gain_margin_db": round(gm, 2),
+                    "num_zero_db_crossings": 1,
+                },
+            }
+
+        res = auto_tune_compensator(
+            tunable_params=[
+                {"name": "R_C.VALUE", "init": "4.7k", "min": "1k", "max": "100k"},
+                {"name": "C_C.VALUE", "init": "4.7n", "min": "100p", "max": "22n"},
+            ],
+            targets={"fc_target_khz": 80.0, "pm_target_deg": 60.0, "pm_min_deg": 52.0, "gm_min_db": 10.0},
+            max_evals=24,
+            snap_e24=True,
+            output_dir=self.tmp / "tune",
+            eval_fn=mock_plant,
+        )
+        self.assertTrue(res["ok"] and res["spec_pass"])
+        self.assertLess(res["recommended"]["cost"], res["baseline"]["cost"] * 0.1)
+
+    def test_jobs_and_monte_carlo_stats(self) -> None:
+        jm = JobManager(jobs_root=self.tmp / "_jobs")
+        j = jm.submit_job("test", "quick", lambda _ev, cb: (cb({"step": 1}), {"ok": True})[1], serialize_gui=False)
+        for _ in range(40):
+            st = jm.get_job_status(j["job_id"])
+            if st["state"] == "completed":
+                break
+            time.sleep(0.03)
+        self.assertEqual(st["state"], "completed")
+
+        cases = _expand_cases(
+            {
+                "monte_carlo": {
+                    "num_runs": 10,
+                    "seed": 7,
+                    "include_nominal": True,
+                    "worst_case_corners": True,
+                    "tolerances": {
+                        "C1.C": {"nominal": "47u", "tol_pct": 20, "dist": "gaussian"},
+                        "R1.VALUE": {"nominal": "10k", "tol_pct": 1, "dist": "uniform"},
+                    },
+                }
+            }
+        )
+        self.assertEqual(len(cases), 1 + 4 + 10)
+        rng = np.random.default_rng(42)
+        entries = [
+            {
+                "name": c["name"],
+                "sim_ok": True,
+                "spec_pass": True,
+                "bode": {"crossover_freq_khz": float(80 + rng.normal(0, 3)), "phase_margin_deg": float(60 + rng.normal(0, 2))},
+            }
+            for c in cases
+        ]
+        stats = compute_mc_statistics(entries)
+        self.assertEqual(stats["yield_pct"], 100.0)
+        png = plot_mc_histogram(entries, self.tmp / "hist.png", stats)
+        self.assertIsNotNone(png)
+        self.assertTrue(png.is_file() and png.stat().st_size > 2000)
+
+    def test_mcp_server_registers_13_tools(self) -> None:
+        tools = asyncio.run(mcp_server.mcp.list_tools())
+        names = sorted(t.name for t in tools)
+        expected = sorted(
+            [
+                "simplis_check_env",
+                "simplis_inspect_hierarchy",
+                "simplis_lint_schematic",
+                "simplis_search_library",
+                "simplis_patch_schematic",
+                "simplis_run_sim",
+                "simplis_extract_metrics",
+                "simplis_measure",
+                "simplis_sweep_params",
+                "simplis_auto_tune",
+                "simplis_jobs",
+                "simplis_build_schematic",
+                "simplis_diagnose_log",
+            ]
+        )
+        self.assertEqual(names, expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,23 @@
+{
+  "_comment": "Schema reference only. Generate your local machine-calibrated `data/symbol_pins.json` by opening SIMetrix/SIMPLIS GUI and running: python src/pin_calibrator.py",
+  "schema_version": 1,
+  "calibrated_at": "YYYY-MM-DD HH:MM:SS",
+  "simetrix_version": "9.10",
+  "snapgrid": 120,
+  "orientation_notes": {
+    "0": "N0 (default)",
+    "1": "N90 (90 deg CW)",
+    "2": "N180 (180 deg)",
+    "3": "N270 (270 deg CW)",
+    "4": "M0 (mirrored X)",
+    "5": "M90",
+    "6": "M180",
+    "7": "M270"
+  },
+  "aliases": {
+    "resistor": "resz",
+    "capacitor": "cap",
+    "inductor": "ind"
+  },
+  "symbols": {}
+}

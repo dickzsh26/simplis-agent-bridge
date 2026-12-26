@@ -1,0 +1,120 @@
+# Phase 2 Example: From-scratch Synchronous Buck Converter Topology Specification
+# Spec: Vin = 12V, fsw = 500kHz, D = 25% -> Vout ~= 3.0V, Rload = 1.5 ohm (Iout ~= 2.0A)
+# L = 4.7uH (dI_L ~= 0.96A pp), C = 47uF + ESR = 10m ohm -> expected ripple Vpp ~= 10..15 mV
+name: sync_buck_12v_to_3v
+mode: scratch
+
+components:
+  # --- Source Zone ---
+  - ref: V_IN
+    type: dc_vsource
+    zone: source
+    value: "12"
+    pins:
+      P: VIN
+      N: GND
+
+  - ref: V_PWM
+    type: pulse_vsource
+    zone: source
+    # 500 kHz, 25% duty cycle, 0..5V gate drive (T=2us, Ton=0.5us -> _PWIDTH=490n with Tr=Tf=10n)
+    props:
+      SOURCE_MODEL: "PUL_SOURCE"
+    value: "_V1=0 _V2=5 _FREQ=500k _DELAY=0 _DRATIOx100=25 _T_RISE=10n _T_FALL=10n _DAMP_COEF=0 _PWIDTH=490n _OFF_UNTIL_DELAY=0 _IDLE_IN_POP=0 _USEPHASE=0 _PHASE=0"
+    pins:
+      P: PWM
+      N: GND
+
+  # --- Power Stage Zone ---
+  - ref: S_HS
+    type: vcswitch
+    zone: power
+    value: "RON=20m ROFF=1Meg THRESHOLD=2.5 HYSTWD=0.1 LOGIC='POS' IC='OPEN'"
+    pins:
+      P: VIN
+      N: SW
+      CP: PWM
+      CN: GND
+
+  - ref: S_LS
+    type: vcswitch
+    zone: power
+    value: "RON=20m ROFF=1Meg THRESHOLD=2.5 HYSTWD=0.1 LOGIC='NEG' IC='CLOSE'"
+    pins:
+      P: SW
+      N: GND
+      CP: PWM
+      CN: GND
+
+  - ref: IP_IL
+    type: iprobe
+    zone: power
+    value: "IL"
+    pins:
+      P: SW
+      N: SW_L
+
+  - ref: L1
+    type: inductor
+    zone: power
+    value: "4.7u"
+    pins:
+      P: SW_L
+      N: VOUT
+
+  - ref: R_ESR
+    type: resistor
+    zone: power
+    value: "10m"
+    pins:
+      P: VOUT
+      N: CAP_MID
+
+  - ref: C1
+    type: capacitor
+    zone: power
+    value: "47u"
+    pins:
+      P: CAP_MID
+      N: GND
+
+  # --- Feedback / POP Trigger Zone ---
+  - ref: X_POP
+    type: pop_trigger
+    zone: feedback
+    props:
+      VREF: "2.5"
+      TRIG_COND: "0_TO_1"
+    pins:
+      IN: PWM
+
+  # --- Load & Probe Zone ---
+  - ref: R_LOAD
+    type: resistor
+    zone: load
+    value: "1.5"
+    pins:
+      P: VOUT
+      N: GND
+
+  - ref: P_VOUT
+    type: vprobe
+    zone: load
+    value: "VOUT"
+    pins:
+      NODE: VOUT
+
+  - ref: P_SW
+    type: vprobe
+    zone: load
+    value: "SW"
+    pins:
+      NODE: SW
+
+f11_directives:
+  - ".SIMULATOR SIMPLIS"
+  - ".PRINT ALL"
+  - ".OPTIONS PSP_NPT=5001 POP_ITRMAX=20 POP_OUTPUT_CYCLES=5"
+  - ".POP TRIG_GATE={TRIG_GATE} TRIG_COND=0_TO_1 MAX_PERIOD=2.5u CONVERGENCE=1p"
+  - ".TRAN 1.5m 1.48m"
+  - ".SIMULATOR DEFAULT"

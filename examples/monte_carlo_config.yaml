@@ -1,0 +1,28 @@
+# Example Monte Carlo + Worst-Case Tolerance Sweep Configuration
+# Run via: python -X utf8 src/sweep.py --sweep-config examples/monte_carlo_config.yaml
+name: buck_mc_tolerance_study
+schematic: '%USERPROFILE%\Documents\SIMetrix\Examples-91\SIMPLIS\SIMPLIS Story\SIMPLIS Buck Converter.sxsch'
+analyses:
+  - pop
+  - ac
+
+monte_carlo:
+  num_runs: 15
+  seed: 42
+  include_nominal: true
+  worst_case_corners: true
+  tolerances:
+    C1.C:
+      nominal: "220u"
+      tol_pct: 20
+      dist: "gaussian"   # 3-sigma = +-20%
+    var:FXOVER:
+      nominal: "80k"
+      tol_pct: 10
+      dist: "uniform"
+
+specs:
+  pm_min_deg: 45
+  gm_min_db: 10
+  fc_min_khz: 45
+  fc_max_khz: 120

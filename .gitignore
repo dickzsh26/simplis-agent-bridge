@@ -1,0 +1,25 @@
+# Runtime isolated copies & machine-local configuration
+workdir/
+config.yaml
+
+# Machine-calibrated symbol pin catalog (generate locally via `python src/pin_calibrator.py`)
+data/symbol_pins.json
+
+# Ephemeral simulation reports, schematics & run outputs
+output/
+
+# Python / Packaging / OS caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+*.tmp
+*.lck
+.DS_Store
+Thumbs.db

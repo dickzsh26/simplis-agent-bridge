@@ -1,0 +1,197 @@
+# SIMPLIS Agent Bridge (`simplis-agent-bridge`)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-13%20tools%20(stdio)-teal.svg)](#local-mcp-server-13-tools)
+
+English | [简体中文](README_zh.md)
+
+**Local AI Agent automation, closed-loop compensator auto-tuning, Monte Carlo / corner sweeping, and deterministic schematic generation toolchain + FastMCP Server for commercial SIMetrix / SIMPLIS (<= 9.1) on Windows.**
+
+> **Disclaimer & License Notice**  
+> This is an **unofficial, independent open-source community project**. It is **not affiliated with, endorsed by, or sponsored by SIMetrix Technologies Ltd. or SIMPLIS Technologies Inc.** `SIMetrix` and `SIMPLIS` are registered trademarks of their respective owners.  
+> This repository contains **no commercial binaries, models, symbols, or license circumvention**. It interacts exclusively with documented CLI/script interfaces of a **legally licensed, locally opened commercial SIMetrix/SIMPLIS GUI** for single-user local desktop automation. Users are solely responsible for complying with their SIMetrix/SIMPLIS EULA.
+
+---
+
+## Why This Exists
+
+SIMetrix/SIMPLIS <= 9.1 does not provide an embedded Python API (`import simetrix`), and raw LLM-generated schematic coordinates routinely break net connectivity. `simplis-agent-bridge` bridges that gap cleanly:
+
+1. **Zero Source Contamination**: Never modifies user schematics, sub-blocks, or libraries (safe on read-only UNC/NAS vaults). Every simulation stages isolated copies into `workdir/<job_id>/` — including multi-level `.sxcmp`/`.sxsch` trees and `.INCLUDE`/`.LIB` files.
+2. **Closed-Loop Verification & Auto-Tuning**: Drive POP / AC Bode / TRAN simulations, automatically recover non-convergent POP via native `.TRAN` warm-up + `.OPTIONS POP_USE_TRAN_SNAPSHOT`, extract power-electronics metrics ($f_c$, PM, GM, ripple, soft-start, load-step, ZVS, efficiency), and auto-tune compensators in log-space with E24 snapping.
+3. **Deterministic Schematic Generation & Patching**: Decouple the LLM from fragile canvas coordinates via `YAML topology spec -> deterministic layout compiler -> .sxscr -> .sxsch + Netlist /diag audit`, using empirically calibrated local symbol pin coordinates (`pin_calibrator.py`), plus safe incremental patching (`schematic_patcher.py`) on existing schematics.
+4. **13-Tool Local MCP Server (`stdio`)**: Zero listening ports, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports background async jobs (`simplis_jobs`) and optional inline MCP `ImageContent` (`return_image=True`).
+
+---
+
+## Showcase
+
+Generated deterministically from [`examples/buck_spec.yaml`](examples/buck_spec.yaml) and verified end-to-end in SIMPLIS:
+
+| Generated Dual-Rail Buck Schematic | Closed-Loop / Verification Transient Plot |
+| :---: | :---: |
+| ![Generated Sync Buck Preview](docs/assets/sync_buck_preview.png) | ![Generated Sync Buck Transient](docs/assets/sync_buck_tran.png) |
+
+---
+
+## Prerequisites
+
+1. **Windows** with a legally licensed commercial **SIMetrix / SIMPLIS (<= 9.1)** installation *(Free Elements edition is unsupported because scripting is disabled by the vendor)*.
+2. **Python 3.11+** (`pip install -r requirements.txt` or `pip install -e .`).
+3. **One open `SIMetrix/SIMPLIS` GUI window** before running GUI-backed tools *(zero-GUI read-only tools work even when SIMetrix is closed)*.
+
+---
+
+## Quick Start
+
+```powershell
+# 1. Install dependencies
+pip install -r requirements.txt
+
+# 2. Probe local SIMetrix/SIMPLIS install & generate local config.yaml
+#    (Ensure one SIMetrix/SIMPLIS GUI window is open first)
+python -X utf8 src/env_probe.py
+
+# 3. [Required once before building schematics from scratch]
+#    Empirically calibrate symbol pin offsets from your local SIMetrix installation -> data/symbol_pins.json
+python -X utf8 src/pin_calibrator.py
+```
+
+### Everyday CLI Examples
+
+```powershell
+# Zero-GUI static schematic lint & cross-layer .VAR/.GLOBALVAR override resolution
+python -X utf8 src/runner.py --schematic "<path/to/circuit.sxsch>" --lint-only
+
+# Zero-GUI search over local .sxslb symbols and .lb/.lib subcircuit models
+python -X utf8 src/library_index.py "vco" --simplis-only
+
+# Isolated POP + AC + TRAN run with component & .VAR overrides (+ native POP auto-recovery)
+python -X utf8 src/runner.py `
+  --schematic "<path/to/circuit.sxsch>" `
+  --analyses pop,ac,tran `
+  --param C1.C=330u --var FXOVER=80k
+
+# Extract AC Bode / TRAN metrics + custom .meas expressions + power-stage ZVS/efficiency
+python -X utf8 src/metrics.py `
+  --ac-csv workdir/<job_id>/ac_bode.csv `
+  --tran-csv workdir/<job_id>/tran.csv `
+  --meas il_rms="rms(IL)" --power-stage `
+  --bode-png output/bode.png --tran-png output/tran.png
+
+# Grid / Corner / Monte Carlo + Worst-Case parameter sweep -> Markdown report + plots
+python -X utf8 src/sweep.py --sweep-config examples/sweep_config.yaml
+python -X utf8 src/sweep.py --sweep-config examples/monte_carlo_config.yaml
+
+# Automated closed-loop compensator optimizer (+ E24 standard value snapping)
+python -X utf8 src/auto_tune.py --tune-config examples/auto_tune_config.yaml
+
+# Build deterministic .sxsch from YAML + Netlist /diag + PNG preview + SIMPLIS verification
+python -X utf8 src/schematic_gen.py `
+  --spec examples/buck_spec.yaml `
+  --out output/sync_buck_generated.sxsch `
+  --preview-png output/sync_buck_generated_preview.png `
+  --verify-sim --tran-png output/sync_buck_generated_tran.png
+```
+
+---
+
+## Local MCP Server (13 Tools)
+
+`src/mcp_server.py` runs over `stdio` (starts/stops with your Agent client, zero background daemon ports).
+
+| MCP Tool | GUI Needed | Description |
+| :--- | :---: | :--- |
+| `simplis_check_env` | Optional | Verify SIMetrix installation, running GUI PIDs, 4 s liveness ping, and `config.yaml` |
+| `simplis_inspect_hierarchy` | No | Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees, `.VAR`/`.GLOBALVAR`, instances & probes |
+| `simplis_lint_schematic` | No | Static schematic linter + cross-layer `.VAR`/`.GLOBALVAR` effective-value & shadowing resolver |
+| `simplis_search_library` | No | Search local `.sxslb` symbols and `.lb`/`.lib` subcircuits (returns pins, templates & calibrated alias) |
+| `simplis_patch_schematic` | ASCII: No / Mount: Yes | Safe incremental patcher (`set_prop`, `set_var`, `strip_print_all`, `disable_probe`, `add_vprobe`, `add_shunt_rc`, `add_ac_injection`) |
+| `simplis_run_sim` | Yes | Isolated POP / AC / TRAN execution with silent GUI graph default and `auto_pop_init` snapshot recovery |
+| `simplis_extract_metrics` | No | AC Bode (`fc`/`PM`/`GM`) & TRAN (`Vout`/ripple/soft-start/load-step/multiphase) metrics + PNG (`return_image=True`) |
+| `simplis_measure` | No | Safe AST `.meas` expression engine (`rms`/`avg`/`integ`/`freq`/`duty`/`pp`/`pk`) + stress / efficiency / ZVS check |
+| `simplis_sweep_params` | Yes | Grid / Corner / Monte Carlo + Worst-Case sweep (3σ yield & histograms; supports `async_mode=True`) |
+| `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator tuning + E24 snapping + before/after Bode PNG (`async_mode=True`, `return_image=True`) |
+| `simplis_jobs` | No | Manage async background jobs (`action="list"|"status"|"cancel"`) with persistent `status.json` |
+| `simplis_build_schematic` | Yes | Compile YAML spec -> Dual-Rail / isolated-LLC / template `.sxsch` + `Netlist /diag` (`return_image=True`) |
+| `simplis_diagnose_log` | No | Categorize SIMPLIS `.err` / `.dbg` logs into structured root causes and actionable fix hints |
+
+### MCP Client Configuration (Claude Code / Antigravity / Cursor)
+
+Add the following entry to your `.mcp.json` (or IDE MCP config):
+
+```json
+{
+  "mcpServers": {
+    "simplis": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "-X",
+        "utf8",
+        "<path/to/simplis-agent-bridge>/src/mcp_server.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}
+```
+
+> Also includes [`skill/SKILL.md`](skill/SKILL.md) — drop it into your Agent's skills directory for full SIMetrix/SIMPLIS 9.1 conventions and pitfall guardrails.
+
+---
+
+## Project Layout
+
+```text
+simplis-agent-bridge/
+├── README.md / README_zh.md
+├── LICENSE                       # MIT License
+├── pyproject.toml
+├── requirements.txt
+├── config.example.yaml           # Sanitized config template (auto-generated into gitignored config.yaml)
+├── data/
+│   └── symbol_pins.example.json  # Schema template (generate local data/symbol_pins.json via pin_calibrator.py)
+├── docs/assets/                  # Showcase preview & waveform PNGs
+├── examples/
+│   ├── buck_spec.yaml            # 12V -> 3V 500kHz synchronous Buck topology YAML
+│   ├── sweep_config.yaml         # 2x2 compensator/cap grid sweep example
+│   ├── auto_tune_config.yaml     # Compensator auto-tune config example
+│   └── monte_carlo_config.yaml   # Monte Carlo + worst-case tolerance study example
+├── skill/
+│   └── SKILL.md                  # Reusable Agent Skill & SIMPLIS 9.1 troubleshooting playbook
+├── src/
+│   ├── env_probe.py              # Environment, license & delivery-method probe
+│   ├── runner.py                 # Isolated staging, POP snapshot auto-recovery, static linter & dialog guard
+│   ├── library_index.py          # Zero-GUI local .sxslb / .lb indexer & search
+│   ├── schematic_patcher.py      # Safe incremental ASCII / GUI schematic patcher
+│   ├── metrics.py                # Bode, TRAN, safe AST .meas evaluator, stress / efficiency / ZVS
+│   ├── auto_tune.py              # Log-space compensator optimizer + E24 snapping
+│   ├── sweep.py                  # Grid / Corner / Monte Carlo + Worst-Case runner & 3-sigma histograms
+│   ├── jobs.py                   # Thread-backed async background job queue
+│   ├── pin_calibrator.py         # Empirical local symbol pin calibrator -> data/symbol_pins.json
+│   ├── schematic_gen.py          # Deterministic YAML -> .sxscr -> .sxsch compiler + Netlist /diag
+│   ├── mcp_server.py             # 13-tool FastMCP stdio server
+│   └── templates/                # Verified .sxscr script templates
+└── tests/
+    └── test_offline.py           # Zero-GUI offline unit & regression test suite (CI-ready)
+```
+
+---
+
+## Running Offline Tests (No SIMPLIS Required)
+
+```bash
+pytest tests/test_offline.py -v
+# or without pytest:
+python -m unittest tests/test_offline.py -v
+```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

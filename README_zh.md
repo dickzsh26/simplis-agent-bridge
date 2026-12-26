@@ -1,0 +1,152 @@
+# SIMPLIS Agent Bridge (`simplis-agent-bridge`)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-13%20tools%20(stdio)-teal.svg)](#本地-mcp-server13-个工具)
+
+[English](README.md) | 简体中文
+
+**面向 Windows 商业版 SIMetrix / SIMPLIS（≤ 9.1）的本地 AI Agent 自动化仿真、闭环自动整定、蒙特卡洛扫参与确定性原理图生成工具链及 FastMCP Server。**
+
+> **免责与合规声明**  
+> 本项目为**非官方开源社区工具**，与 SIMetrix Technologies Ltd. 及 SIMPLIS Technologies Inc. 无任何隶属、背书或赞助关系；`SIMetrix` 与 `SIMPLIS` 为各自权利人的注册商标。  
+> 本仓库**不包含**任何商业软件二进制、加密模型、厂商符号库或授权绕过代码，仅调用本机已合法授权并手动打开的商业版 GUI 公开命令行/脚本接口，供单用户本机桌面辅助使用。使用者须自行遵守其 SIMetrix/SIMPLIS 软件许可协议（EULA）。
+
+---
+
+## 核心特性
+
+1. **≤ 9.1 全兼容，零源工程污染**：不依赖 SIMetrix 9.2+ 内嵌 Python API，完全基于 `SxCommand.exe` / `SIMetrix.exe /i /s` + 原生 `.sxscr` 脚本 + 磁盘 CSV/LOG 交换；所有仿真均在 `workdir/<job_id>/` 隔离副本执行（支持多层 `.sxcmp`/`.sxsch` 子电路与 `.INCLUDE`/`.LIB` 递归暂存，安全适配只读 NAS/UNC 仓库）。
+2. **闭环验证与自动调参**：支持 POP / AC Bode / TRAN 自动化仿真与默认静默后台画图（不弹多余波形窗、使用 `CloseSheet /noerr /force` 无未保存弹窗）；POP 不收敛时自动触发原生 `.TRAN` 热身 + `.OPTIONS POP_USE_TRAN_SNAPSHOT` 快照自愈；内置对数空间 Nelder-Mead 补偿器自动整定与 E24 标准值规整。
+3. **确定性原理图生成与安全增量改图**：通过「YAML 拓扑规格 → Python 确定性布局编译器 → `.sxscr` → `.sxsch` + `Netlist /diag` 校验」解耦 LLM 与坐标，基于本机实测校准引脚表（`pin_calibrator.py`）支持双轨功率级、隔离型半桥 LLC、整体连线控制模块及加密 IC 模板挂载；另提供纯 ASCII/GUI 双模式增量改图（`schematic_patcher.py`）。
+4. **13 工具本地 stdio FastMCP Server**：无网络监听端口，空闲 ~0% CPU，遵循单机 GUI 复用策略（`gui_reuse_only`），支持异步后台队列（`simplis_jobs`）与可选内联 MCP 图像直传（`return_image=True`）。
+
+---
+
+## 效果示例
+
+由 [`examples/buck_spec.yaml`](examples/buck_spec.yaml) 确定性编译生成并在 SIMPLIS 中完成验证：
+
+| 自动生成的双轨同步 Buck 原理图 | 仿真验证瞬态波形 |
+| :---: | :---: |
+| ![Generated Sync Buck Preview](docs/assets/sync_buck_preview.png) | ![Generated Sync Buck Transient](docs/assets/sync_buck_tran.png) |
+
+---
+
+## 前置条件
+
+1. Windows 环境并已安装合法授权的商业版 **SIMetrix / SIMPLIS（≤ 9.1）**（Free Elements 免费版因官方禁用脚本接口而不支持）。
+2. Python 3.11+（执行 `pip install -r requirements.txt` 或 `pip install -e .`）。
+3. 运行涉及 GUI 的工具前，请**预先手动打开一个 `SIMetrix/SIMPLIS` 窗口**（零 GUI 只读工具如查库、静态 lint、指标提取、日志诊断在未开 GUI 时也可直接运行）。
+
+---
+
+## 快速开始
+
+```powershell
+# 1. 安装依赖
+pip install -r requirements.txt
+
+# 2. 环境体检并生成本机 config.yaml（请先打开一个 SIMetrix GUI 窗口）
+python -X utf8 src/env_probe.py
+
+# 3. [首次使用“从零生成原理图”前执行一次]
+#    对本机 SIMetrix 常用符号执行实测引脚校准 -> 生成 data/symbol_pins.json
+python -X utf8 src/pin_calibrator.py
+```
+
+### 常用命令行入口
+
+```powershell
+# 零 GUI 静态原理图检查与跨层 .VAR/.GLOBALVAR 解析
+python -X utf8 src/runner.py --schematic "<path/to/circuit.sxsch>" --lint-only
+
+# 零 GUI 检索本机 .sxslb 符号与 .lb/.lib 子电路模型
+python -X utf8 src/library_index.py "vco" --simplis-only
+
+# 隔离运行单次 POP + AC + TRAN（支持器件属性 / .VAR 覆写与 POP 自动自愈）
+python -X utf8 src/runner.py `
+  --schematic "<path/to/circuit.sxsch>" `
+  --analyses pop,ac,tran `
+  --param C1.C=330u --var FXOVER=80k
+
+# 提取 AC Bode / TRAN 指标 + 自定义 .meas 表达式 + 功率级效率/ZVS 分析
+python -X utf8 src/metrics.py `
+  --ac-csv workdir/<job_id>/ac_bode.csv `
+  --tran-csv workdir/<job_id>/tran.csv `
+  --meas il_rms="rms(IL)" --power-stage `
+  --bode-png output/bode.png --tran-png output/tran.png
+
+# 网格 / Corner / 蒙特卡洛+极值扫参 -> Markdown 报告 + 叠加/分布图
+python -X utf8 src/sweep.py --sweep-config examples/sweep_config.yaml
+python -X utf8 src/sweep.py --sweep-config examples/monte_carlo_config.yaml
+
+# 闭环补偿器自动整定（含 E24 标称化与前后 Bode 对比图）
+python -X utf8 src/auto_tune.py --tune-config examples/auto_tune_config.yaml
+
+# YAML -> 确定性 .sxsch 建图 + Netlist /diag + 预览 PNG + SIMPLIS 验证
+python -X utf8 src/schematic_gen.py `
+  --spec examples/buck_spec.yaml `
+  --out output/sync_buck_generated.sxsch `
+  --preview-png output/sync_buck_generated_preview.png `
+  --verify-sim --tran-png output/sync_buck_generated_tran.png
+```
+
+---
+
+## 本地 MCP Server（13 个工具）
+
+| MCP 工具 | 是否需要 GUI | 功能说明 |
+| :--- | :---: | :--- |
+| `simplis_check_env` | 可选 | 检查本机安装、存活 GUI PID、4 秒响应探活与 `config.yaml` |
+| `simplis_inspect_hierarchy` | 否 | 只读解析多层 `.sxsch`/`.sxcmp` 层次树、`.VAR`/`.GLOBALVAR`、顶层器件与探针 |
+| `simplis_lint_schematic` | 否 | 静态原理图检查（缺失子块/包含文件、`.PRINT ALL`、缺 `PSP_NPT`、跨层变量遮蔽与冲突） |
+| `simplis_search_library` | 否 | 检索本机 `.sxslb` 符号与 `.lb`/`.lib` 模型（返回引脚、`SIMPLIS_TEMPLATE` 与校准状态） |
+| `simplis_patch_schematic` | ASCII: 否 / 挂载: 是 | 安全增量改图（`set_prop`/`set_var`/`strip_print_all`/`disable_probe`/`add_vprobe`/`add_shunt_rc`/`add_ac_injection`） |
+| `simplis_run_sim` | 是 | 隔离副本跑 POP/AC/TRAN，默认静默画图，支持 `auto_pop_init` 原生快照 POP 自愈 |
+| `simplis_extract_metrics` | 否 | 提取 AC Bode（$f_c$/PM/GM）与 TRAN（稳态/纹波/软启/负载阶跃/多相均流）并出图（支持 `return_image=True`） |
+| `simplis_measure` | 否 | 安全 AST `.meas` 表达式引擎（`rms`/`avg`/`integ`/`freq`/`duty`/`pp`/`pk`）与功率级应力/效率/ZVS 分析 |
+| `simplis_sweep_params` | 是 | Grid / Corner / Monte Carlo + Worst-Case 扫参（3σ 良率与分布直方图，支持 `async_mode=True`） |
+| `simplis_auto_tune` | 是 | 对数空间闭环补偿器自动整定 + E24 标称化 + 前后 Bode 对比图（支持异步与内联图像返回） |
+| `simplis_jobs` | 否 | 异步后台任务管理（`list` / `status` / `cancel`），状态持久化落盘 |
+| `simplis_build_schematic` | 是 | YAML 拓扑编译为确定性 `.sxsch` + `Netlist /diag` 校验与预览图（支持 `return_image=True`） |
+| `simplis_diagnose_log` | 否 | 将 SIMPLIS `.err` / `.dbg` 日志归类为结构化根因与修复建议 |
+
+### MCP 接入配置示例（Claude Code / Antigravity / Cursor）
+
+```json
+{
+  "mcpServers": {
+    "simplis": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "-X",
+        "utf8",
+        "<path/to/simplis-agent-bridge>/src/mcp_server.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}
+```
+
+> 仓库同时附带 [`skill/SKILL.md`](skill/SKILL.md)，可直接放入 Agent Skill 目录复用完整的 SIMPLIS 9.1 操作规程与避坑清单。
+
+---
+
+## 运行离线单元测试（无需安装 SIMPLIS）
+
+```bash
+pytest tests/test_offline.py -v
+# 或直接使用标准库 unittest：
+python -m unittest tests/test_offline.py -v
+```
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。
