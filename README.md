@@ -27,11 +27,22 @@ SIMetrix/SIMPLIS <= 9.1 does not provide an embedded Python API (`import simetri
 
 ## Showcase
 
-Generated deterministically from [`examples/buck_spec.yaml`](examples/buck_spec.yaml) and verified end-to-end in SIMPLIS:
+Closed-loop synchronous Buck (12 V → 1.05 V / 1.2 MHz, voltage-mode Type-III compensator) generated deterministically from YAML and verified via a 5-case L/C parameter sweep (10 isolated SIMPLIS runs in 22 s):
 
-| Generated Dual-Rail Buck Schematic | Closed-Loop / Verification Transient Plot |
+| Generated Closed-Loop Sync Buck Schematic | 5-Case L/C Sweep — Loop Gain (Bode Overlay) |
 | :---: | :---: |
-| ![Generated Sync Buck Preview](docs/assets/sync_buck_preview.png) | ![Generated Sync Buck Transient](docs/assets/sync_buck_tran.png) |
+| ![Generated Closed-Loop Sync Buck Schematic](docs/assets/buck_closed_loop_schematic.png) | ![5-Case L/C Sweep Bode Overlay](docs/assets/buck_lc_sweep_bode.png) |
+
+**5-Case L/C Sweep — 0.3 A ↔ 2.7 A Load Transient Overlay (Overview + Zoomed Step-Up/Down + Inductor Current)**
+
+![5-Case L/C Sweep Load Transient Overlay](docs/assets/buck_lc_sweep_transient.png)
+
+<details>
+<summary>View Full Project Overview Poster (Chinese)</summary>
+
+![SIMPLIS Agent Bridge Overview Poster](docs/assets/poster_overview_zh.png)
+
+</details>
 
 ---
 

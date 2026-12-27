@@ -25,11 +25,21 @@
 
 ## 效果示例
 
-由 [`examples/buck_spec.yaml`](examples/buck_spec.yaml) 确定性编译生成并在 SIMPLIS 中完成验证：
+### 项目总览海报（一图看懂能力与实测效果）
 
-| 自动生成的双轨同步 Buck 原理图 | 仿真验证瞬态波形 |
+![SIMPLIS Agent Bridge 项目简介海报](docs/assets/poster_overview_zh.png)
+
+### 闭环同步 Buck（12V → 1.05V / 1.2 MHz）自动建图与 5 组 L/C 扫参对比
+
+由 YAML 自动编译生成双轨功率级 + Type-III 整体连线原理图，并自动完成 5 组电感/电容工况的环路 Bode 与 `0.3A ↔ 2.7A` 负载阶跃对照（共 10 次隔离 SIMPLIS 仿真，耗时 22 秒）：
+
+| 自动生成的闭环同步 Buck 原理图 | 5 组 L/C 扫参 — 闭环 Loop Gain（Bode 叠加） |
 | :---: | :---: |
-| ![Generated Sync Buck Preview](docs/assets/sync_buck_preview.png) | ![Generated Sync Buck Transient](docs/assets/sync_buck_tran.png) |
+| ![Generated Closed-Loop Sync Buck Schematic](docs/assets/buck_closed_loop_schematic.png) | ![5-Case L/C Sweep Bode Overlay](docs/assets/buck_lc_sweep_bode.png) |
+
+**5 组 L/C 扫参 — 0.3A ↔ 2.7A 负载阶跃多色叠加波形（总览 + 上/下阶跃放大 + 电感电流）**
+
+![5-Case L/C Sweep Load Transient Overlay](docs/assets/buck_lc_sweep_transient.png)
 
 ---
 
