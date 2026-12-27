@@ -200,7 +200,9 @@ def plot_before_after_bode(
     ax1.grid(True, which="both", alpha=0.3)
     ax1.legend(loc="best", fontsize=8.5)
 
-    ax2.axhline(0.0, color="#dc2626", linestyle=":", linewidth=1.0)
+    conv = (after_bode or before_bode or {}).get("phase_convention", "simplis_bode")
+    ph_bound = 0.0 if conv == "simplis_bode" else -180.0
+    ax2.axhline(ph_bound, color="#dc2626", linestyle=":", linewidth=1.0)
     ax2.set_xlabel("Frequency (kHz)", fontsize=10)
     ax2.set_ylabel("Phase (deg)", fontsize=10)
     ax2.grid(True, which="both", alpha=0.3)
@@ -296,12 +298,17 @@ def auto_tune_compensator(
 
     runner = SimplisRunner(config_path) if eval_fn is None else None
     history: list[dict[str, Any]] = []
+    eval_cache: dict[tuple[tuple[str, str], ...], dict[str, Any]] = {}
     eval_counter = {"n": 0}
 
     def _evaluate_dict(val_map: dict[str, float], tag: str = "") -> dict[str, Any]:
+        eng_map = {k: format_eng_value(v) for k, v in val_map.items()}
+        cache_key = tuple(sorted(eng_map.items()))
+        if cache_key in eval_cache:
+            return eval_cache[cache_key]
+
         eval_counter["n"] += 1
         idx = eval_counter["n"]
-        eng_map = {k: format_eng_value(v) for k, v in val_map.items()}
 
         if eval_fn is not None:
             raw = eval_fn(val_map, idx)
@@ -352,6 +359,7 @@ def auto_tune_compensator(
             "elapsed_s": elapsed,
         }
         history.append(rec)
+        eval_cache[cache_key] = rec
         if progress_cb:
             progress_cb(
                 {

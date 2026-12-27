@@ -175,6 +175,13 @@ class JobManager:
             rec = self._jobs.get(job_id)
             if ev is None or rec is None:
                 return {"ok": False, "job_id": job_id, "error": "Active job not found (already finished or unknown)."}
+            if rec["state"] in ("completed", "failed", "cancelled"):
+                return {
+                    "ok": False,
+                    "job_id": job_id,
+                    "state": rec["state"],
+                    "error": f"Job already finished with state '{rec['state']}'.",
+                }
             ev.set()
             if rec["state"] == "queued":
                 rec["state"] = "cancelled"

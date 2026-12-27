@@ -62,8 +62,11 @@ _PROTECTED_WINDOW_KEYWORDS = (
 _DESTRUCTIVE_SCRIPT_PATTERNS = [
     (r"^\s*(?:Exit|Quit)\b", "Exiting SIMetrix GUI is blocked in guarded script mode."),
     (r"^\s*(?:DeleteFile|RemoveFile|DelFile)\b", "File deletion commands are blocked in guarded script mode."),
-    (r"^\s*(?:Shell|System|RunExternal|Exec)\b", "External OS shell commands are blocked in guarded script mode."),
+    (r"^\s*(?:Shell|System|RunExternal|Exec|OpenExternalFile)\b", "External OS shell/file launch commands are blocked in guarded script mode."),
 ]
+
+_SAFE_GROUP_RE = re.compile(r"^[A-Za-z0-9_.$:-]+$")
+_METADATA_VECTORS = {"time", "frequency", "freq", "sweep", "analysis", "popgroup", "dcopgroup", "gnd"}
 
 
 def list_simetrix_windows(pids: list[int] | None = None) -> list[dict[str, Any]]:
@@ -127,6 +130,7 @@ def list_simetrix_windows(pids: list[int] | None = None) -> list[dict[str, Any]]
 def dismiss_simetrix_windows(
     *,
     include_error_windows: bool = True,
+    send_script_close_status: bool = True,
     target_hwnd: int | None = None,
     action: str = "auto",
     config_path: Path | str = DEFAULT_CONFIG_PATH,
@@ -192,8 +196,8 @@ def dismiss_simetrix_windows(
                 user32.PostMessageW(w["hwnd"], WM_CLOSE, 0, 0)
                 dismissed.append({"hwnd": w["hwnd"], "title": w["title"], "action": "wm_close_error_win"})
 
-        # Also politely close SIMPLIS Status Box via SIMetrix native script command if GUI is responsive
-        if Path(config_path).is_file():
+        # Also politely close SIMPLIS Status Box via SIMetrix native script command if requested
+        if send_script_close_status and Path(config_path).is_file():
             try:
                 runner = SimplisRunner(config_path)
                 scr = runner.workdir / f"_close_status_{uuid.uuid4().hex[:6]}.sxscr"
@@ -240,11 +244,13 @@ def capture_simetrix_window_png(
         hl = window_hint.strip().lower()
         chosen = next((w for w in wins if hl in w["title"].lower()), None)
     if chosen is None:
-        # Prefer active schematic/error/foreground window, else Main Window
+        # Prefer non-minimized foreground / schematic / error window, then non-minimized Main Window, then fallback
+        non_min = [w for w in wins if not w.get("is_minimized")]
+        pool = non_min or wins
         chosen = (
-            next((w for w in wins if w["is_foreground"]), None)
-            or next((w for w in wins if not w["is_main"] and w["rect"][2] >= 300), None)
-            or next((w for w in wins if w["is_main"]), wins[0])
+            next((w for w in pool if w["is_foreground"]), None)
+            or next((w for w in pool if not w["is_main"] and w["rect"][2] >= 300), None)
+            or next((w for w in pool if w["is_main"]), pool[0])
         )
 
     thwnd = int(chosen["hwnd"])
@@ -301,13 +307,19 @@ def capture_simetrix_window_png(
         out_p = Path(out_png).resolve()
         out_p.parent.mkdir(parents=True, exist_ok=True)
         plt.imsave(str(out_p), rgb)
-        return {
+        res_snap: dict[str, Any] = {
             "ok": True,
             "png_path": str(out_p),
             "width": width,
             "height": height,
             "window": chosen,
         }
+        if chosen.get("is_minimized"):
+            res_snap["warning"] = (
+                f"Target window '{chosen['title']}' is minimized ({width}x{height} titlebar stub); "
+                "restore it on screen for a full screenshot."
+            )
+        return res_snap
     finally:
         gdi32.SelectObject(hdc_mem, old_obj)
         gdi32.DeleteObject(hbm)
@@ -433,6 +445,9 @@ def query_results(
     if act not in ("list_groups", "list_vectors", "export", "operating_point"):
         raise ValueError(f"Unsupported action '{action}'. Use list_groups, list_vectors, export, or operating_point.")
 
+    if group is not None and not _SAFE_GROUP_RE.match(group):
+        raise ValueError(f"Invalid SIMetrix group name: {group!r}")
+
     runner = SimplisRunner(config_path)
     runner.ensure_gui_running(verify_responsive=True)
 
@@ -480,27 +495,31 @@ def query_results(
 
         tgt_grp_expr = f"'{group}'" if group else "_loaded_grp"
         scr_lines = [
-            "* Query existing SIMetrix/SIMPLIS groups & vectors",
+            "* Query existing SIMetrix/SIMPLIS groups & vectors (empty-array safe)",
             *load_lines,
             "Let _all_grps = Groups()",
-            f'Show /plain /force /file "{sx_path(groups_f)}" _all_grps',
+            "if Length(_all_grps) > 0 then",
+            f'  Show /noerr /plain /force /file "{sx_path(groups_f)}" _all_grps',
+            "endif",
             f"Let _tgt_grp = {tgt_grp_expr}",
-            "if _tgt_grp = '' then",
+            "if _tgt_grp = '' AND Length(_all_grps) > 0 then",
             "  for _k = 0 to Length(_all_grps)-1",
             "    if _all_grps[_k] <> 'global' AND _tgt_grp = '' then",
             "      Let _tgt_grp = _all_grps[_k]",
             "    endif",
             "  next _k",
             "endif",
-            "if _tgt_grp <> '' then",
+            "if _tgt_grp <> '' AND Search(_all_grps, _tgt_grp) >= 0 then",
             "  Let _vlist = VectorsInGroup(_tgt_grp)",
-            f'  Show /plain /force /file "{sx_path(vecs_f)}" _vlist',
+            "  if Length(_vlist) > 0 then",
+            f'    Show /noerr /plain /force /file "{sx_path(vecs_f)}" _vlist',
+            "  endif",
             "endif",
             "Let _meta = MakeString(2)",
             "Let _meta[0] = 'TARGET_GROUP=' & _tgt_grp",
             "Let _meta[1] = 'LOAD_ERR=' & _load_err",
-            f'Show /plain /force /file "{sx_path(meta_f)}" _meta',
-            f'Show /plain /force /file "{sx_path(done_f)}" \'Q_DONE\'',
+            f'Show /noerr /plain /force /file "{sx_path(meta_f)}" _meta',
+            f'Show /noerr /plain /force /file "{sx_path(done_f)}" \'Q_DONE\'',
         ]
         scr.write_text("\n".join(scr_lines) + "\n", encoding="ascii")
         runner.dispatch_script(scr, timeout_s=15.0)
@@ -553,15 +572,19 @@ def query_results(
             else:
                 sig_map = {str(k): str(v) for k, v in signals.items()}
         elif act == "operating_point":
-            # Auto-pick named node voltages (#...) and probe currents (excluding ref axes like time/frequency)
-            cand = [
+            # Auto-pick real node voltages / branch currents while excluding SIMetrix metadata/string vectors
+            non_meta = [
                 v
                 for v in filtered_vecs
-                if v.lower() not in ("time", "frequency", "freq", "sweep")
-                and (v.startswith("#") or "#" in v or v.lower().startswith(("v(", "i(", "il", "vout", "vin")))
+                if v.lower() not in _METADATA_VECTORS and not v.startswith("$$")
+            ]
+            cand = [
+                v
+                for v in non_meta
+                if v.startswith("#") or "#" in v or v.lower().startswith(("v(", "i(", "il", "vout", "vin", "out", "in"))
             ]
             if not cand:
-                cand = [v for v in filtered_vecs if v.lower() not in ("time", "frequency", "freq", "sweep")]
+                cand = non_meta
             cand = cand[: min(30, max_vectors)]
             sig_map = {re.sub(r"[^A-Za-z0-9_]", "_", v.lstrip("#:")): v for v in cand}
         else:
@@ -673,7 +696,7 @@ def validate_script_safety(script: str, *, allow_destructive: bool = False) -> l
         for pat, msg in _DESTRUCTIVE_SCRIPT_PATTERNS:
             if re.search(pat, ln, re.I):
                 violations.append(f"Line {ln_no}: {msg}")
-        if re.match(r"^Save(?:As)?\b", ln, re.I) and "workdir" not in ln.lower():
+        if re.match(r"^Save(?:As)?\b", ln, re.I) and not re.search(r'(?:^|["\'/\\])workdir[/\\]', ln, re.I):
             violations.append(
                 f"Line {ln_no}: Save/SaveAs outside workdir/ is blocked in guarded mode (pass allow_destructive=True to override)."
             )
@@ -716,7 +739,13 @@ def exec_script(
             return {"ok": False, "error": f"Invalid SIMetrix variable name in return_vars: {vname!r}"}
         vf = job_dir / f"var_{idx}_{clean_v}.txt"
         var_files[clean_v] = vf
-        var_dump_lines.append(f'Show /plain /force /file "{sx_path(vf)}" {clean_v}')
+        var_dump_lines.extend(
+            [
+                f"if Length({clean_v}) > 0 then",
+                f'  Show /noerr /plain /force /file "{sx_path(vf)}" {clean_v}',
+                "endif",
+            ]
+        )
 
     full_script = "\n".join(
         [

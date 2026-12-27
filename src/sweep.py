@@ -347,7 +347,12 @@ def plot_bode_overlay(entries: list[dict[str, Any]], out_png: Path, title: str) 
     ax1.grid(True, which="both", alpha=0.3)
     ax1.legend(loc="best", fontsize=8)
 
-    ax2.axhline(0.0, color="#dc2626", linestyle="--", linewidth=1.0)
+    first_conv = next(
+        ((e.get("bode") or {}).get("phase_convention") for e in valid if (e.get("bode") or {}).get("phase_convention")),
+        "simplis_bode",
+    )
+    ph_bound = 0.0 if first_conv == "simplis_bode" else -180.0
+    ax2.axhline(ph_bound, color="#dc2626", linestyle="--", linewidth=1.0)
     ax2.set_xlabel("Frequency (kHz)", fontsize=10)
     ax2.set_ylabel("Phase (deg)", fontsize=10)
     ax2.grid(True, which="both", alpha=0.3)

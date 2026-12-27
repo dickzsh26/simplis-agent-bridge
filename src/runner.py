@@ -522,9 +522,13 @@ def inspect_hierarchy(schematic: Path | str) -> dict[str, Any]:
 
 
 def _parse_eng_number(val: str) -> float | None:
-    """Parse an engineering SI string like '10u', '1.2Meg', '500n', '4.7k' into float."""
+    """Parse an engineering SI string like '10u', '1.2Meg', '500n', '4.7kOhm', '500kHz' into float."""
     s = val.strip().replace(" ", "")
-    m = re.match(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(meg|[fpnumkgt])?", s, re.I)
+    m = re.match(
+        r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(meg|[fpnumkgt])?(?:ohm|hz|v|a|f|h|s|w)?$",
+        s,
+        re.I,
+    )
     if not m:
         return None
     num = float(m.group(1))
@@ -1865,13 +1869,22 @@ class SimplisRunner:
         vec_dump = "\n".join(
             [
                 "if _ac_grp <> '' then",
-                f'  Show /plain /force /file "{sx_path(vecs_ac)}" VectorsInGroup(_ac_grp)',
+                "  Let _vd_ac = VectorsInGroup(_ac_grp)",
+                "  if Length(_vd_ac) > 0 then",
+                f'    Show /noerr /plain /force /file "{sx_path(vecs_ac)}" _vd_ac',
+                "  endif",
                 "endif",
                 "if _tran_grp <> '' then",
-                f'  Show /plain /force /file "{sx_path(vecs_tran)}" VectorsInGroup(_tran_grp)',
+                "  Let _vd_tr = VectorsInGroup(_tran_grp)",
+                "  if Length(_vd_tr) > 0 then",
+                f'    Show /noerr /plain /force /file "{sx_path(vecs_tran)}" _vd_tr',
+                "  endif",
                 "endif",
                 "if _op_grp <> '' then",
-                f'  Show /plain /force /file "{sx_path(vecs_op)}" VectorsInGroup(_op_grp)',
+                "  Let _vd_op = VectorsInGroup(_op_grp)",
+                "  if Length(_vd_op) > 0 then",
+                f'    Show /noerr /plain /force /file "{sx_path(vecs_op)}" _vd_op',
+                "  endif",
                 "endif",
             ]
         )
@@ -1907,6 +1920,20 @@ class SimplisRunner:
         meta = _parse_kv_file(meta_path)
         list_txt = list_path.read_text(encoding="utf-8", errors="replace") if list_path.is_file() else ""
         op_vals = _parse_spice_op_from_list(list_txt)
+        if not op_vals and meta.get("OP_GROUP"):
+            try:
+                from src.gui_bridge import query_results
+
+                qop = query_results(
+                    action="operating_point",
+                    group=meta["OP_GROUP"],
+                    simulator="simetrix",
+                    config_path=self.config_path,
+                )
+                if qop.get("ok") and qop.get("operating_point"):
+                    op_vals = {k: v["final"] for k, v in qop["operating_point"].items()}
+            except Exception:
+                pass
         if op_vals:
             meta["OP_NODE_VOLTAGES"] = json.dumps(op_vals, ensure_ascii=False)
 
@@ -2132,10 +2159,16 @@ class SimplisRunner:
         vec_dump_blocks = "\n".join(
             [
                 "if _ac_grp <> '' then",
-                f'  Show /plain /force /file "{sx_path(vecs_ac_txt)}" VectorsInGroup(_ac_grp)',
+                "  Let _vd_ac = VectorsInGroup(_ac_grp)",
+                "  if Length(_vd_ac) > 0 then",
+                f'    Show /noerr /plain /force /file "{sx_path(vecs_ac_txt)}" _vd_ac',
+                "  endif",
                 "endif",
                 "if _tran_grp <> '' then",
-                f'  Show /plain /force /file "{sx_path(vecs_tran_txt)}" VectorsInGroup(_tran_grp)',
+                "  Let _vd_tr = VectorsInGroup(_tran_grp)",
+                "  if Length(_vd_tr) > 0 then",
+                f'    Show /noerr /plain /force /file "{sx_path(vecs_tran_txt)}" _vd_tr',
+                "  endif",
                 "endif",
             ]
         )
@@ -2267,7 +2300,11 @@ class SimplisRunner:
             try:
                 from src.gui_bridge import dismiss_simetrix_windows
 
-                dismiss_simetrix_windows(include_error_windows=True, config_path=self.config_path)
+                dismiss_simetrix_windows(
+                    include_error_windows=True,
+                    send_script_close_status=False,
+                    config_path=self.config_path,
+                )
             except Exception:
                 pass
         err_log = Path(f"{deck_path}.err")
@@ -2334,11 +2371,13 @@ def main() -> int:
     parser.add_argument("--deck", help="Source SIMPLIS .net/.deck file (copied read-only to workdir)")
     parser.add_argument("--inspect-only", action="store_true", help="Read-only hierarchy & .GLOBALVAR/.VAR inspection (no simulation)")
     parser.add_argument("--lint-only", action="store_true", help="Zero-GUI static schematic lint & .VAR/.GLOBALVAR override resolution")
-    parser.add_argument("--analyses", help="Comma-separated analyses to enable: pop,ac,tran (omit to keep as-is)")
+    parser.add_argument("--simulator", default="simplis", choices=["simplis", "simetrix"], help="Simulation engine: simplis (default) or simetrix (SPICE)")
+    parser.add_argument("--analyses", help="Comma-separated analyses to enable: pop,ac,tran (or op,dc,ac,tran for simetrix)")
     parser.add_argument("--param", action="append", help="Component property override, e.g. C1.C=330u or EA_INT:R1.value=20k")
     parser.add_argument("--var", action="append", help=".VAR/.GLOBALVAR override, e.g. VID=1.2 or fsw=800k")
     parser.add_argument("--ac-spec", help="Override .AC spec, e.g. 'DEC 25 1k 400k'")
     parser.add_argument("--tran-spec", help="Override .TRAN spec, e.g. '200u 0'")
+    parser.add_argument("--dc-spec", help="Override .DC spec for SIMetrix SPICE")
     parser.add_argument("--psp-npt", type=int, help="Override .OPTIONS PSP_NPT=<N>")
     parser.add_argument("--include-subblock-probes", action="store_true", help="Also export nested sub-block .GRAPH probes to tran_subblocks.csv")
     parser.add_argument("--no-auto-pop-init", action="store_true", help="Disable automatic warm-up .TRAN + POP_USE_TRAN_SNAPSHOT recovery on POP failure")
@@ -2365,11 +2404,13 @@ def main() -> int:
     result = runner.run(
         schematic=args.schematic,
         deck=args.deck,
+        simulator=args.simulator,
         analyses=analyses,
         comp_params=_parse_kv_args(args.param),
         var_overrides=_parse_kv_args(args.var),
         ac_spec=args.ac_spec,
         tran_spec=args.tran_spec,
+        dc_spec=args.dc_spec,
         psp_npt=args.psp_npt,
         include_subblock_probes=args.include_subblock_probes,
         auto_pop_init=not args.no_auto_pop_init,

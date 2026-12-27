@@ -30,6 +30,7 @@ from src.runner import (
     TEMPLATES_DIR,
     _extract_child_component_paths,
     _infer_pop_warmup_tran,
+    _parse_eng_number,
     _parse_spice_op_from_list,
     _rewrite_child_component_paths,
     lint_schematic,
@@ -330,6 +331,57 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         self.assertIn("R1.N", topo["net_connectivity"]["VOUT"])
         self.assertIn("C1.P", topo["net_connectivity"]["VOUT"])
         self.assertIn("GND", topo["net_connectivity"])
+
+    def test_v031_bugfix_regressions(self) -> None:
+        # 1. Script guardrails: OpenExternalFile blocked + workdir substring trick blocked
+        self.assertTrue(len(validate_script_safety('OpenExternalFile "calc.exe"')) == 1)
+        self.assertTrue(len(validate_script_safety('SaveAs "C:/my_workdir_backup/orig.sxsch"')) == 1)
+        self.assertEqual(validate_script_safety('SaveAs "C:/proj/workdir/job1/a.sxsch"'), [])
+
+        # 2. _parse_eng_number anchors properly (rejects trailing garbage, accepts units)
+        self.assertIsNone(_parse_eng_number("10xyz"))
+        self.assertAlmostEqual(_parse_eng_number("4.7kOhm") or 0.0, 4700.0)
+        self.assertAlmostEqual(_parse_eng_number("500kHz") or 0.0, 5e5)
+        self.assertAlmostEqual(_parse_eng_number("10uF") or 0.0, 1e-5)
+
+        # 3. cancel_job on completed job returns ok=False
+        jm = JobManager(jobs_root=self.tmp / "_jobs_cancel_done")
+        j = jm.submit_job("test", "done_job", lambda _ev, _cb: {"ok": True}, serialize_gui=False)
+        for _ in range(40):
+            st = jm.get_job_status(j["job_id"])
+            if st["state"] == "completed":
+                break
+            time.sleep(0.02)
+        c_done = jm.cancel_job(j["job_id"])
+        self.assertFalse(c_done["ok"])
+        self.assertEqual(c_done["state"], "completed")
+
+        # 4. auto_tune deduplicates identical baseline evaluation via eng-value cache
+        call_count = {"n": 0}
+
+        def counting_plant(vals: dict[str, float], _idx: int) -> dict:
+            call_count["n"] += 1
+            return {
+                "ok": True,
+                "bode": {
+                    "crossover_freq_khz": 80.0,
+                    "phase_margin_deg": 60.0,
+                    "gain_margin_db": 15.0,
+                    "num_zero_db_crossings": 1,
+                },
+            }
+
+        res = auto_tune_compensator(
+            tunable_params=[{"name": "R_C.VALUE", "init": "15k", "min": "10k", "max": "20k"}],
+            targets={"fc_target_khz": 80.0, "pm_target_deg": 60.0},
+            max_evals=1,
+            snap_e24=False,
+            output_dir=self.tmp / "tune_cache",
+            eval_fn=counting_plant,
+        )
+        # Baseline evaluates 15k once; simplex[0]=u0 reuses cache instead of re-calling plant!
+        self.assertEqual(call_count["n"], 1)
+        self.assertEqual(res["total_evals"], 1)
 
     def test_mcp_server_registers_18_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())

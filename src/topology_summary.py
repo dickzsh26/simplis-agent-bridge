@@ -18,15 +18,12 @@ from typing import Any
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.runner import _TEXT_VAL_RE, _VAR_DECL_RE, _extract_child_component_paths
+from src.runner import PROJECT_ROOT, _TEXT_VAL_RE, _VAR_DECL_RE, _extract_child_component_paths
 
 _SYM_BLK_RE = re.compile(r'\.Symbol\s*\r?\n(.*?)\.EndSymbol', re.S)
 _SYM_NAME_RE = re.compile(r'Attributes[^\r\n]*\bname="([^"]+)"')
 _SYM_PIN_RE = re.compile(r'Pin\s+name="([^"]+)"\s+order=(\d+)\s+x=(-?\d+)\s+y=(-?\d+)')
 _INST_BLK_RE = re.compile(r'\.Instance\s*\r?\n(.*?)\.EndInstance', re.S)
-_INST_ATTR_RE = re.compile(
-    r'Attributes[^\r\n]*\bname="([^"]+)"[^\r\n]*\bx=(-?\d+)\s+y=(-?\d+)\s+orient=(\d+)'
-)
 _INST_ATTR_ALT_RE = re.compile(r'Attributes\s+([^\r\n]+)')
 _KV_RE = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=("([^"]*)"|([^\s]+))')
 _PROP_RE = re.compile(r'Property\s+name="([^"]+)"\s+value="((?:\\.|[^"\\])*)"')
@@ -126,8 +123,18 @@ def summarize_topology(schematic: Path | str) -> dict[str, Any]:
 
     txt = src.read_text(encoding="utf-8", errors="replace")
 
-    # 1. Parse embedded `.SymbolLibrary` pin definitions
+    # 1. Parse embedded `.SymbolLibrary` pin definitions (+ optional local symbol_pins.json fallback)
     sym_pins: dict[str, list[tuple[str, int, int]]] = {}
+    pins_fallback_p = PROJECT_ROOT / "data" / "symbol_pins.json"
+    if pins_fallback_p.is_file():
+        try:
+            cat = json.loads(pins_fallback_p.read_text(encoding="utf-8"))
+            for sname, sdata in (cat.get("symbols") or {}).items():
+                o0 = (sdata.get("orientations") or {}).get("0") or {}
+                if o0:
+                    sym_pins[sname] = [(pn, int(xy[0]), int(xy[1])) for pn, xy in o0.items()]
+        except Exception:
+            pass
     for sm in _SYM_BLK_RE.finditer(txt):
         body = sm.group(1)
         nm = _SYM_NAME_RE.search(body)
@@ -135,7 +142,8 @@ def summarize_topology(schematic: Path | str) -> dict[str, Any]:
             continue
         sname = nm.group(1).strip()
         pins = [(pm.group(1), int(pm.group(3)), int(pm.group(4))) for pm in _SYM_PIN_RE.finditer(body)]
-        sym_pins[sname] = pins
+        if pins:
+            sym_pins[sname] = pins
 
     # 2. Parse `.Wire` segments
     wires: list[tuple[int, int, int, int]] = []
@@ -206,7 +214,14 @@ def summarize_topology(schematic: Path | str) -> dict[str, Any]:
                 net_labels_at_pt[wpt] = "GND"
             continue
         if sl in ("term", "port"):
-            lbl = (props.get("VALUE") or props.get("value") or props.get("Label") or "").strip()
+            lbl = (
+                props.get("VALUE")
+                or props.get("value")
+                or props.get("NET")
+                or props.get("NAME")
+                or props.get("Label")
+                or ""
+            ).strip()
             if lbl:
                 for _, wpt in world_pins:
                     net_labels_at_pt[wpt] = lbl
