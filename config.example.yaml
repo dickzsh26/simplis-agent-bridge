@@ -1,0 +1,27 @@
+# Copy to config.yaml and replace <SIMETRIX_INSTALL>, or auto-generate via `python src/env_probe.py`
+simetrix:
+  exe_path: '<SIMETRIX_INSTALL>\bin64\SIMetrix.exe'
+  sxcommand_path: '<SIMETRIX_INSTALL>\bin64\SxCommand.exe'
+  install_root: '<SIMETRIX_INSTALL>'
+  docs_dir: '<SIMETRIX_INSTALL>\support\docs'
+  product_name: 'SIMetrix/SIMPLIS'
+  version: '9.10'
+  arch: 'x64'
+license:
+  type: 'Unknown'
+  is_elements_free: false
+  instance_policy: 'gui_reuse_only'
+command_delivery:
+  preferred_method: 'sxcommand'
+  verified_methods:
+    - 'simetrix_i_s_script'
+    - 'sxcommand'
+export:
+  preferred_syntax: 'Show /force /names "<names>" /csv "<path>" <exprs>'
+  csv_supported: true
+  txt_supported: true
+runtime:
+  default_timeout_s: 120
+  poll_interval_s: 0.25
+  workdir: 'workdir'
+  output_dir: 'output'

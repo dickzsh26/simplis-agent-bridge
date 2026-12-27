@@ -1,0 +1,214 @@
+name: VR_CTRL_36PIN_SIDE
+description: 36-pin VR controller, inputs left and outputs right
+pins:
+- name: VCP
+  id: B4
+  type: I
+  order: 1
+- name: VCN
+  id: C4
+  type: I
+  order: 2
+- name: VOSENP
+  id: B5
+  type: I
+  order: 3
+- name: VOSENN
+  id: C5
+  type: I
+  order: 4
+- name: VINSEN
+  id: B6
+  type: I
+  order: 5
+- name: VDRVSEN
+  id: D6
+  type: I
+  order: 6
+- name: IMON1
+  id: A5
+  type: I
+  order: 7
+- name: IMON2
+  id: A6
+  type: I
+  order: 8
+- name: IMON3
+  id: F5
+  type: I
+  order: 9
+- name: IMON4
+  id: F6
+  type: I
+  order: 10
+- name: TMON
+  id: E6
+  type: I
+  order: 11
+- name: CLK_IN
+  id: E2
+  type: I
+  order: 12
+- name: EN
+  id: B3
+  type: I
+  order: 13
+- name: APS
+  id: C3
+  type: I
+  order: 14
+- name: ADDR1
+  id: D4
+  type: I
+  order: 15
+- name: ADDR2
+  id: D3
+  type: I
+  order: 16
+- name: ADDR3
+  id: E4
+  type: I
+  order: 17
+- name: SCL
+  id: C2
+  type: I
+  order: 18
+- name: SIMO
+  id: D2
+  type: I
+  order: 19
+- name: TMON_CTRL
+  id: F3
+  type: O
+  order: 20
+- name: CLK_OUT
+  id: E1
+  type: O
+  order: 21
+- name: SOMI
+  id: B2
+  type: O
+  order: 22
+- name: PWM1
+  id: A1
+  type: O
+  order: 23
+- name: PWM2
+  id: A2
+  type: O
+  order: 24
+- name: PWM3
+  id: F1
+  type: O
+  order: 25
+- name: PWM4
+  id: F2
+  type: O
+  order: 26
+- name: DRMOS_EN
+  id: A3
+  type: O
+  order: 27
+- name: IOUT
+  id: E5
+  type: O
+  order: 28
+- name: TOUT/FLT
+  id: D5
+  type: O
+  order: 29
+- name: IWARN
+  id: E3
+  type: O
+  order: 30
+- name: VDD3P3
+  id: B1
+  type: P
+  order: 31
+- name: VCORE
+  id: D1
+  type: P
+  order: 32
+- name: AGND
+  id: A4
+  type: G
+  order: 33
+- name: AGND
+  id: C1
+  type: G
+  order: 34
+- name: AGND
+  id: C6
+  type: G
+  order: 35
+- name: AGND
+  id: F4
+  type: G
+  order: 36
+layout:
+  place: sides
+  side_by_type:
+    I: left
+    O: right
+    P: top
+    G: bottom
+  side_spacing: 200
+  topbottom_spacing: 400
+  side_label_offset: 150
+  label_offset: 80
+  pin_stub_length: 100
+  port_origin:
+  - 2400
+  - 2400
+  port_spacing: 1800
+
+parameter_dialog:
+  tabs:
+    - name: "Function"
+      groups:
+        - name: "Group 1"
+          title: "Function"
+          controls:
+            - name: "CB_EN"
+              label: "Enable CB"
+              default: 1
+              type: "BOOL"
+              units: ""
+              range: ""
+              tooltip: ""
+              show_on_symbol: true
+            - name: "PLL_EN"
+              label: "Enable PLL"
+              default: 1
+              type: "BOOL"
+              units: ""
+              range: ""
+              tooltip: ""
+              show_on_symbol: true
+        - name: "loop"
+          title: "Group 2"
+          controls:
+            - name: "VIC_R"
+              label: "VIC Res"
+              default: "1m"
+              type: "REAL"
+              units: "Ω"
+              range: ""
+              tooltip: ""
+              show_on_symbol: true
+            - name: "ACLL_R"
+              label: "ACLL Res"
+              default: "1m"
+              type: "REAL"
+              units: "Ω"
+              range: ""
+              tooltip: ""
+              show_on_symbol: true
+            - name: "ACLL_BW"
+              label: "ACLL Pole"
+              default: "200k"
+              type: "REAL"
+              units: "Hz"
+              range: ""
+              tooltip: ""
+              show_on_symbol: true

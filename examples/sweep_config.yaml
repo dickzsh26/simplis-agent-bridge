@@ -1,0 +1,30 @@
+# Example Phase 1 Parameter Sweep on official SIMetrix/SIMPLIS 9.1 Buck Converter
+# NOTE: Original schematic and Modeling Blocks/ are NEVER modified; runner stages
+# isolated copies inside workdir/<job_id>/.
+name: buck_comp_cap_sweep
+# Uses %USERPROFILE% so the official SIMetrix 9.1 example resolves on any Windows machine;
+# replace with your own .sxsch path (e.g. ../output/sync_buck_generated.sxsch) as needed.
+schematic: '%USERPROFILE%\Documents\SIMetrix\Examples-91\SIMPLIS\SIMPLIS Story\SIMPLIS Buck Converter.sxsch'
+analyses:
+  - pop
+  - ac
+  - tran
+
+# 2x2 Cartesian grid: compensator target crossover FXOVER (.VAR inside 3p2zcompensator.sxcmp)
+# x output capacitor C1.C (schematic component property on multi_level_cap_qty)
+grid:
+  var:FXOVER:
+    - 50k
+    - 80k
+  C1.C:
+    - 220u
+    - 330u
+
+# Design acceptance targets for automated ranking & recommendation
+specs:
+  pm_min_deg: 45
+  gm_min_db: 10
+  fc_min_khz: 40
+  fc_max_khz: 110
+  ripple_max_mv: 15
+  undershoot_max_mv: 70

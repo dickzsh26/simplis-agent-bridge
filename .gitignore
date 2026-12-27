@@ -1,0 +1,23 @@
+# Runtime isolated copies & machine-local config
+workdir/
+config.yaml
+
+# Ephemeral reports & personal run outputs (keep sanitized demo artifacts only)
+output/*
+!output/sync_buck_generated.sxsch
+!output/sync_buck_generated_preview.png
+!output/sync_buck_generated_tran.png
+
+# Python / OS caches
+.venv/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+*.tmp
+*.lck
+.DS_Store
+Thumbs.db

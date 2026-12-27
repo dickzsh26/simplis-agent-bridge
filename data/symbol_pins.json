@@ -1,0 +1,2254 @@
+{
+  "schema_version": 1,
+  "calibrated_at": "2026-12-17 18:38:46",
+  "simetrix_version": "9.10a",
+  "snapgrid": 120,
+  "orientation_notes": {
+    "0": "N0 (default)",
+    "1": "N90 (90 deg CW)",
+    "2": "N180 (180 deg)",
+    "3": "N270 (270 deg CW)",
+    "4": "M0 (mirrored X)",
+    "5": "M90",
+    "6": "M180",
+    "7": "M270"
+  },
+  "aliases": {
+    "resistor": "resz",
+    "resistor_box": "res",
+    "capacitor": "cap",
+    "capacitor_ic": "cap_ic",
+    "inductor": "ind",
+    "inductor_ic": "ind_ic",
+    "vcswitch": "simplis_prim_vcswitch",
+    "diode_perfect": "dio_perfect",
+    "diode": "dio",
+    "dc_vsource": "dc_source",
+    "pulse_vsource": "vwave_v2",
+    "dc_isource": "dc_isource",
+    "ac_vsource": "ac_source",
+    "gnd": "gnd",
+    "terminal": "term",
+    "pop_trigger": "PERIODIC_OP_V8",
+    "vprobe": "probev_new",
+    "iprobe": "InlineCurrentProbe",
+    "bode_probe": "Bode_Probe2"
+  },
+  "symbols": {
+    "resz": {
+      "alias": "resistor",
+      "category": "passive",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 360
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "R",
+      "default_ref": "R?",
+      "default_value": "1K",
+      "simplis_template": null,
+      "default_properties": {
+        "DECSCRIPT": "dec_passive",
+        "INCSCRIPT": "inc_passive",
+        "MODEL": "R",
+        "REF": "R?",
+        "SIMULATOR": "DUAL",
+        "VALUE": "1K",
+        "guid": "{9bafef69-295e-4a3e-9a60-167ddb9fe448}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "res": {
+      "alias": "resistor_box",
+      "category": "passive",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 360
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "R",
+      "default_ref": "R?",
+      "default_value": "1K",
+      "simplis_template": null,
+      "default_properties": {
+        "DECSCRIPT": "inc_dec_passive 1",
+        "INCSCRIPT": "inc_dec_passive 0",
+        "MODEL": "R",
+        "REF": "R?",
+        "SIMULATOR": "DUAL",
+        "VALUE": "1K",
+        "guid": "{a3c562e5-6281-46e2-80fd-657eae07ab77}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "cap": {
+      "alias": "capacitor",
+      "category": "passive",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 240
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "C",
+      "default_ref": "C?",
+      "default_value": "1n",
+      "simplis_template": "<ref> <nodelist> %VALUE%",
+      "default_properties": {
+        "DECSCRIPT": "inc_dec_passive 1",
+        "ICANAL": "0;1;0;0;",
+        "INCSCRIPT": "inc_dec_passive 0",
+        "INIT_SCRIPT": "ic_reactive",
+        "MODEL": "C",
+        "PARAMSSCRIPT": "params_capacitor",
+        "plus": " +",
+        "REF": "C?",
+        "SIMPLIS_TEMPLATE": "<ref> <nodelist> %VALUE%",
+        "SIMULATOR": "DUAL",
+        "TEMPLATE": "<ref> <nodelist> <value> <paramsvalue> %FORM% <ifd:FORM:ICMODE=0>",
+        "VALUE": "1n",
+        "VALUESCRIPT": "edit_reactive",
+        "guid": "{21848324-a279-4081-84cd-f67ca3e4842e}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "cap_ic": {
+      "alias": "capacitor_ic",
+      "category": "passive",
+      "pins": [
+        "CAPP",
+        "CAPN"
+      ],
+      "pin_order_sxsch": [
+        "CAPP",
+        "CAPN"
+      ],
+      "orientations": {
+        "0": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            0,
+            240
+          ]
+        },
+        "1": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            -240,
+            0
+          ]
+        },
+        "2": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            0,
+            -240
+          ]
+        },
+        "3": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            240,
+            0
+          ]
+        },
+        "4": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            0,
+            240
+          ]
+        },
+        "5": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            -240,
+            0
+          ]
+        },
+        "6": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            0,
+            -240
+          ]
+        },
+        "7": {
+          "CAPP": [
+            0,
+            0
+          ],
+          "CAPN": [
+            240,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 240
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "A",
+      "default_ref": "C?",
+      "default_value": "1n",
+      "simplis_template": null,
+      "default_properties": {
+        "DECSCRIPT": "dec_passive",
+        "iclabel": "IC=0",
+        "INCSCRIPT": "inc_passive",
+        "MODEL": "A",
+        "REF": "C?",
+        "TEMPLATE": "A$%ref% <nodelist> %ref%$TP_XCAP ;.model %ref%$TP_XCAP cm_cap C = %value% IC = %ic%",
+        "VALUE": "1n",
+        "VALUESCRIPT": "edit_xcap_ind",
+        "guid": "{3bf2c45b-a364-4259-b11c-f6b4e4bfedae}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "ind": {
+      "alias": "inductor",
+      "category": "passive",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 480,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "L",
+      "default_ref": "L?",
+      "default_value": "1u",
+      "simplis_template": "<ref> <nodelist> %VALUE%",
+      "default_properties": {
+        "DECSCRIPT": "inc_dec_passive 1",
+        "ICANAL": "0;1;0;0;",
+        "INCSCRIPT": "inc_dec_passive 0",
+        "INIT_SCRIPT": "ic_reactive",
+        "MODEL": "L",
+        "REF": "L?",
+        "SIMPLIS_TEMPLATE": "<ref> <nodelist> %VALUE%",
+        "SIMULATOR": "DUAL",
+        "TEMPLATE": "<ref> <nodelist> <value> <paramsvalue> %FORM% <ifd:FORM:ICMODE=0>",
+        "VALUE": "1u",
+        "valuescript": "edit_reactive",
+        "guid": "{d1501d85-204f-4f8f-ae5c-68ebb41b5828}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "ind_ic": {
+      "alias": "inductor_ic",
+      "category": "passive",
+      "pins": [
+        "INDP",
+        "INDN"
+      ],
+      "pin_order_sxsch": [
+        "INDP",
+        "INDN"
+      ],
+      "orientations": {
+        "0": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            480,
+            0
+          ]
+        },
+        "1": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            0,
+            480
+          ]
+        },
+        "2": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            -480,
+            0
+          ]
+        },
+        "3": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            0,
+            -480
+          ]
+        },
+        "4": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            -480,
+            0
+          ]
+        },
+        "5": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            0,
+            -480
+          ]
+        },
+        "6": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            480,
+            0
+          ]
+        },
+        "7": {
+          "INDP": [
+            0,
+            0
+          ],
+          "INDN": [
+            0,
+            480
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 480,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "A",
+      "default_ref": "L?",
+      "default_value": "1u",
+      "simplis_template": null,
+      "default_properties": {
+        "DECSCRIPT": "dec_passive",
+        "iclabel": "IC=0",
+        "INCSCRIPT": "inc_passive",
+        "MODEL": "A",
+        "REF": "L?",
+        "TEMPLATE": "<ref> <nodelist> %REF%$TP_XIND ;.model %REF%$TP_XIND cm_ind L = %value% IC = %ic%",
+        "VALUE": "1u",
+        "VALUESCRIPT": "edit_xcap_ind",
+        "guid": "{6bc7ad26-c163-4cf8-a331-05f47d59b151}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "simplis_prim_vcswitch": {
+      "alias": "vcswitch",
+      "category": "switch",
+      "pins": [
+        "P",
+        "N",
+        "CP",
+        "CN"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N",
+        "CP",
+        "CN"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ],
+          "CP": [
+            -240,
+            120
+          ],
+          "CN": [
+            -240,
+            240
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ],
+          "CP": [
+            -120,
+            -240
+          ],
+          "CN": [
+            -240,
+            -240
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ],
+          "CP": [
+            240,
+            -120
+          ],
+          "CN": [
+            240,
+            -240
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ],
+          "CP": [
+            120,
+            240
+          ],
+          "CN": [
+            240,
+            240
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            360
+          ],
+          "CP": [
+            240,
+            120
+          ],
+          "CN": [
+            240,
+            240
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -360,
+            0
+          ],
+          "CP": [
+            -120,
+            240
+          ],
+          "CN": [
+            -240,
+            240
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -360
+          ],
+          "CP": [
+            -240,
+            -120
+          ],
+          "CN": [
+            -240,
+            -240
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            360,
+            0
+          ],
+          "CP": [
+            120,
+            -240
+          ],
+          "CN": [
+            240,
+            -240
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": -240,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 360
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "X",
+      "default_ref": "S?",
+      "default_value": null,
+      "simplis_template": "<ref> <nodelist> %PARAM_MODEL_NAME% vars: %VALUE%",
+      "default_properties": {
+        "HYSTWD": "0.1",
+        "IC": "Open",
+        "INIT_SCRIPT": "ic_parameterised_subckt 'VALUE'",
+        "LOGIC": "POS",
+        "MODEL": "X",
+        "PARAM_MODEL_NAME": "SIMPLIS_VC_SWITCH",
+        "ROFF": "1MEG",
+        "SIMPLIS_TEMPLATE": "<ref> <nodelist> %PARAM_MODEL_NAME% vars: %VALUE%",
+        "SIMULATOR": "SIMPLIS",
+        "VALUE": "",
+        "VALUESCRIPT": "edit_parameterised_subckt 'VALUE'",
+        "REF": "S?",
+        "guid": "{0786ef9b-75e3-4b88-b680-404beca3b955}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "dio_perfect": {
+      "alias": "diode_perfect",
+      "category": "diode",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 240
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "X",
+      "default_ref": "D?",
+      "default_value": null,
+      "simplis_template": null,
+      "default_properties": {
+        "MODEL": "X",
+        "PARAM_MODEL_NAME": "DIODE-PERFECT",
+        "TEMPLATE": "<ref> <nodelist> %PARAM_MODEL_NAME% params: %VALUE% <pinnames>",
+        "VALUE": "",
+        "VALUESCRIPT": "edit_parameterised_subckt 'VALUE'",
+        "REF": "D?",
+        "guid": "{5697b8a4-cdd2-49cc-89e9-749c5a4f4f4c}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "dio": {
+      "alias": "diode",
+      "category": "diode",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 240
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "D",
+      "default_ref": "D?",
+      "default_value": "D1N4148",
+      "simplis_template": null,
+      "default_properties": {
+        "INIT_SCRIPT": "ic_parameterised_subckt",
+        "MODEL": "D",
+        "REF": "D?",
+        "VALUE": "D1N4148",
+        "guid": "{f796bb65-c335-41ba-9376-795dc4170905}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "dc_source": {
+      "alias": "dc_vsource",
+      "category": "source",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 480
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "V",
+      "default_ref": "V?",
+      "default_value": null,
+      "simplis_template": null,
+      "default_properties": {
+        "MODEL": "V",
+        "SIMULATOR": "DUAL",
+        "VALUESCRIPT": "edit_dcsource",
+        "REF": "V?",
+        "guid": "{cb29afbe-d316-4734-9683-07d2c292ef0f}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "vwave_v2": {
+      "alias": "pulse_vsource",
+      "category": "source",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 480
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "X",
+      "default_ref": "V?",
+      "default_value": null,
+      "simplis_template": "<ref> <nodelist> %SOURCE_MODEL% vars: %SIMPLIS_VALUE%",
+      "default_properties": {
+        "EditLiteralScript": "edit_vwave_literal",
+        "MODEL": "X",
+        "SIMPLIS_TEMPLATE": "<ref> <nodelist> %SOURCE_MODEL% vars: %SIMPLIS_VALUE%",
+        "SIMPLIS_VALUE": "_V1=0 _V2=1 _FREQ=10k _DELAY=0 _DRATIOx100=50 _T_RISE=500n _T_FALL=500n _DAMP_COEF=0 _PWIDTH=49.5u _OFF_UNTIL_DELAY=0 _IDLE_IN_POP=0 _USEPHASE=0 _PHASE=0",
+        "SIMULATOR": "DUAL",
+        "SOURCE_MODEL": "SQU_SOURCE",
+        "TEMPLATE": "<ref> <nodelist> %SOURCE_MODEL% <pinnames> params: %SIMPLIS_VALUE%",
+        "VALUESCRIPT": "edit_wave_v2",
+        "VITYPE": "V",
+        "REF": "V?",
+        "guid": "{b9ef6fdc-8807-45a3-9b15-2292b37b42b7}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "dc_isource": {
+      "alias": "dc_isource",
+      "category": "source",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 480
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "I",
+      "default_ref": "I?",
+      "default_value": "1m",
+      "simplis_template": null,
+      "default_properties": {
+        "MODEL": "I",
+        "SIMULATOR": "DUAL",
+        "VALUESCRIPT": "edit_dcsource",
+        "VALUE": "1m",
+        "REF": "I?",
+        "guid": "{8272dd89-a2e1-4486-b189-196e8689a142}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "ac_source": {
+      "alias": "ac_vsource",
+      "category": "source",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            480
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -480,
+            0
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -480
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            480,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 480
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "V",
+      "default_ref": "V?",
+      "default_value": "AC 1",
+      "simplis_template": null,
+      "default_properties": {
+        "MODEL": "V",
+        "SIMULATOR": "DUAL",
+        "VALUESCRIPT": "edit_acsource",
+        "VALUE": "AC 1",
+        "REF": "V?",
+        "guid": "{c59ea70b-1a91-4d6e-ba23-adbead16ecf0}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "gnd": {
+      "alias": "gnd",
+      "category": "net",
+      "pins": [
+        "GND"
+      ],
+      "pin_order_sxsch": [
+        "GND"
+      ],
+      "orientations": {
+        "0": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "1": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "2": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "3": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "4": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "5": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "6": {
+          "GND": [
+            0,
+            0
+          ]
+        },
+        "7": {
+          "GND": [
+            0,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": null,
+      "default_ref": null,
+      "default_value": null,
+      "simplis_template": null,
+      "default_properties": {
+        "netname": "",
+        "guid": "{81d625dd-4c2b-41f9-b6f3-17b4c274a260}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "term": {
+      "alias": "terminal",
+      "category": "net",
+      "pins": [
+        "A"
+      ],
+      "pin_order_sxsch": [
+        "A"
+      ],
+      "orientations": {
+        "0": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "1": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "2": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "3": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "4": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "5": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "6": {
+          "A": [
+            0,
+            0
+          ]
+        },
+        "7": {
+          "A": [
+            0,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": null,
+      "default_ref": null,
+      "default_value": "VOUT",
+      "simplis_template": null,
+      "default_properties": {
+        "netname": "",
+        "VALUE": "VOUT",
+        "guid": "{5ff5488c-4961-4316-96dd-6eea11cb18c0}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "PERIODIC_OP_V8": {
+      "alias": "pop_trigger",
+      "category": "pop",
+      "pins": [
+        "IN",
+        "OUT"
+      ],
+      "pin_order_sxsch": [
+        "IN",
+        "OUT"
+      ],
+      "orientations": {
+        "0": {
+          "IN": [
+            0,
+            -120
+          ],
+          "OUT": [
+            840,
+            -120
+          ]
+        },
+        "1": {
+          "IN": [
+            120,
+            0
+          ],
+          "OUT": [
+            120,
+            840
+          ]
+        },
+        "2": {
+          "IN": [
+            0,
+            120
+          ],
+          "OUT": [
+            -840,
+            120
+          ]
+        },
+        "3": {
+          "IN": [
+            -120,
+            0
+          ],
+          "OUT": [
+            -120,
+            -840
+          ]
+        },
+        "4": {
+          "IN": [
+            0,
+            -120
+          ],
+          "OUT": [
+            -840,
+            -120
+          ]
+        },
+        "5": {
+          "IN": [
+            120,
+            0
+          ],
+          "OUT": [
+            120,
+            -840
+          ]
+        },
+        "6": {
+          "IN": [
+            0,
+            120
+          ],
+          "OUT": [
+            840,
+            120
+          ]
+        },
+        "7": {
+          "IN": [
+            -120,
+            0
+          ],
+          "OUT": [
+            -120,
+            840
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 840,
+        "ymin": -120,
+        "ymax": -120
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": "X",
+      "default_ref": "X?",
+      "default_value": null,
+      "simplis_template": "<ref> <nodelist> %PARAM_MODEL_NAME% vars: VREF=%VREF% VOL=%VOL% VOH=%VOH% HYSTWD=%HYSTWD% DIVIDE_BY_2=%DIVIDE_BY_2% IC=%IC% DELAY=%DELAY% TRIG_COND='%TRIG_COND%'",
+      "default_properties": {
+        "DESC": "POP Trigger",
+        "DESCRIPTIONS": "Edit POP Trigger Schematic Device,POP Trigger Schematic Device,3076",
+        "GROUPS": "Trigger Parameters:GROUP:Trigger parameters:0:0:0:0:0:0:0,Trigger Parameters:CHECK:Divide by two?:0:1:0:1:4:0:0,Output Parameters:Group:Output Parameters:0:0:0:0:0:0:0",
+        "HYSTWD": "0.002",
+        "LABELS": "Trigger Parameters:Trigger Parameters:Threshold:0:0:V:REAL::1:The <b>Threshold</b> (<b>T</b>) of the POP Trigger input. To determine the actual threshold (<b>TL</b> and <b>TH</b>) substitute <b>Threshold</b> (<b>T</b>) and <b>Hysteresis</b> (<b>H</b>) in each of the following formulas\\\\:<table><tr><td><nobr><u>Input Logic Level</u></nobr></td><td><u>Actual Threshold</u></td></tr><tr><td>1</td><td><nobr><b>Threshold</b> + 0.5 * <b>Hysteresis</b></nobr></td></tr><tr><td>0</td><td><b>Threshold</b> - 0.5 * <b>Hysteresis</b></td></tr></table><img src=\"\\\\:/threshold_hysteresis.png\">,Output Parameters:Output Parameters:Output low voltage:1:0:V:REAL::1:The low voltage of the output pin.,Output Parameters:Output Parameters:Output high voltage:0:0:V:REAL::1:The high voltage of the output pin.,Trigger Parameters:Trigger Parameters:Hysteresis:1:0:V:REAL:1p:1:The <b>Hysteresis</b> (<b>H</b>) of the POP Trigger input. To determine the actual threshold (<b>TL</b> and <b>TH</b>) substitute <b>Threshold</b> (<b>T</b>) and <b>Hysteresis</b> (<b>H</b>) in each of the following formulas\\\\:<table><tr><td><nobr><u>Input Logic Level</u></nobr></td><td><u>Actual Threshold</u></td></tr><tr><td>1</td><td><nobr><b>Threshold</b> + 0.5 * <b>Hysteresis</b></nobr></td></tr><tr><td>0</td><td><b>Threshold</b> - 0.5 * <b>Hysteresis</b></td></tr></table><img src=\"\\\\:/threshold_hysteresis.png\">,::Divide by two?::::GROUPCHECK:::,Trigger Parameters:Divide by two?:Initial condition:1:0::LIST:0|1::The initial condition of the output when <b>Divide by two?</b> is checked.,Trigger Parameters:Trigger Parameters:Propagation delay:2:0:s:REAL:0:1:The propagation delay of the POP Trigger Schematic Device.,Trigger Parameters:Divide by two?:Trigger condition:0:0::LIST:0_TO_1|1_TO_0::Determines the triggering condition of the input pin\\\\:<br /><ul><li><b>0_TO_1</b> for rising edge triggered</li><li><nobr><b>1_TO_0</b> for falling edge triggered</nobr></li></ul>",
+        "MODEL": "X",
+        "PARAM_MODEL_NAME": "PERIODIC_OP",
+        "PARAMETERS": "VREF=2.5 VOL=0 VOH=5 HYSTWD=0.002 DIVIDE_BY_2=0 IC=0 DELAY=0 TRIG_COND='0_TO_1'",
+        "REF": "X?",
+        "SIMPLIS_TEMPLATE": "<ref> <nodelist> %PARAM_MODEL_NAME% vars: VREF=%VREF% VOL=%VOL% VOH=%VOH% HYSTWD=%HYSTWD% DIVIDE_BY_2=%DIVIDE_BY_2% IC=%IC% DELAY=%DELAY% TRIG_COND='%TRIG_COND%'",
+        "SIMULATOR": "SIMPLIS",
+        "TABS": "Trigger Parameters,Output Parameters",
+        "TEMPLATE": "",
+        "TRIG_COND": "0_TO_1",
+        "USE_VERSION": "720,500",
+        "VALUESCRIPT": "edit_parameterised_multi_prop_device_tab_value_dialog 1",
+        "VREF": "2.5",
+        "guid": "{1ee39009-49a9-4e39-8d30-21bae571fcdf}",
+        "StyleNormal": "DefaultInstance",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "probev_new": {
+      "alias": "vprobe",
+      "category": "probe",
+      "pins": [
+        "NODE"
+      ],
+      "pin_order_sxsch": [
+        "NODE"
+      ],
+      "orientations": {
+        "0": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "1": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "2": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "3": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "4": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "5": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "6": {
+          "NODE": [
+            0,
+            0
+          ]
+        },
+        "7": {
+          "NODE": [
+            0,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 0,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": null,
+      "default_ref": "Probe?",
+      "default_value": null,
+      "simplis_template": ".PRINT V(<probe[1]>);.GRAPH :<probe[1]> %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> PROBEREF=%REF% <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\";.post_process probe_measure %REF%.<block> %MEASURE_SPEC%> ",
+      "default_properties": {
+        "CLASS": "PROBE",
+        "EditPropScript": "edit_probe_props",
+        "Label": "",
+        "PARAMS_MENU": "Edit/Add Measurement...",
+        "PARAMSSCRIPT": "edit_probe_measure",
+        "PROBE_DISABLED": "false",
+        "PROBETYPE": "V",
+        "REF": "Probe?",
+        "SIMPLIS_TEMPLATE": ".PRINT V(<probe[1]>);.GRAPH :<probe[1]> %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> PROBEREF=%REF% <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\";.post_process probe_measure %REF%.<block> %MEASURE_SPEC%> ",
+        "SIMULATOR": "DUAL",
+        "StyleNormal": "DefaultProbe",
+        "TEMPLATE": ".GRAPH <node[1]> %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> PROBEREF=%REF% <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\" ;.post_process probe_measure %REF%.<block> %MEASURE_SPEC%> ",
+        "VALUE": "",
+        "VALUESCRIPT": "edit_probe",
+        "guid": "{532203cd-966a-4772-9063-d08e334e1219}",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "InlineCurrentProbe": {
+      "alias": "iprobe",
+      "category": "probe",
+      "pins": [
+        "P",
+        "N"
+      ],
+      "pin_order_sxsch": [
+        "P",
+        "N"
+      ],
+      "orientations": {
+        "0": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        },
+        "1": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        },
+        "2": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "3": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "4": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            -240,
+            0
+          ]
+        },
+        "5": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            -240
+          ]
+        },
+        "6": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            240,
+            0
+          ]
+        },
+        "7": {
+          "P": [
+            0,
+            0
+          ],
+          "N": [
+            0,
+            240
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 240,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": null,
+      "default_ref": "IPROBE?",
+      "default_value": null,
+      "simplis_template": "V<sep>%REF% <NODELIST> 0.0;.PRINT I(V<sep>%REF%);.GRAPH %REF%#P %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\";.post_process probe_measure %REF%.<block> %MEASURE_SPEC%>",
+      "default_properties": {
+        "CLASS": "PROBE",
+        "EditPropScript": "edit_probe_props",
+        "LABEL": "",
+        "PARAMS_MENU": "Edit/Add Measurement...",
+        "PARAMSSCRIPT": "edit_probe_measure",
+        "PROBE_DISABLED": "false",
+        "ProbeType": "I",
+        "REF": "IPROBE?",
+        "SIMPLIS_TEMPLATE": "V<sep>%REF% <NODELIST> 0.0;.PRINT I(V<sep>%REF%);.GRAPH %REF%#P %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\";.post_process probe_measure %REF%.<block> %MEASURE_SPEC%>",
+        "SIMULATOR": "DUAL",
+        "StyleNormal": "DefaultProbe",
+        "TEMPLATE": "V<sep>%REF% <NODELIST> 0.0 ;.GRAPH %REF%#p %VALUE% <guidparam> <ifd:PROBE_DISABLED:disabled=%PROBE_DISABLED%> <ifd:MEASURE_SPEC:userid=%REF%.<block> MeasureSpec=\"%MEASURE_SPEC%\";.post_process probe_measure %REF%.<block> %MEASURE_SPEC%>",
+        "VALUE": "",
+        "VALUESCRIPT": "edit_probe",
+        "guid": "{a9fafd0d-e600-404e-9141-4a7870736db3}",
+        "StyleSelected": "DefaultSelected"
+      }
+    },
+    "Bode_Probe2": {
+      "alias": "bode_probe",
+      "category": "probe",
+      "pins": [
+        "OUT",
+        "IN"
+      ],
+      "pin_order_sxsch": [
+        "OUT",
+        "IN"
+      ],
+      "orientations": {
+        "0": {
+          "OUT": [
+            960,
+            0
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "1": {
+          "OUT": [
+            0,
+            960
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "2": {
+          "OUT": [
+            -960,
+            0
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "3": {
+          "OUT": [
+            0,
+            -960
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "4": {
+          "OUT": [
+            -960,
+            0
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "5": {
+          "OUT": [
+            0,
+            -960
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "6": {
+          "OUT": [
+            960,
+            0
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        },
+        "7": {
+          "OUT": [
+            0,
+            960
+          ],
+          "IN": [
+            0,
+            0
+          ]
+        }
+      },
+      "pin_bbox_ori0": {
+        "xmin": 0,
+        "xmax": 960,
+        "ymin": 0,
+        "ymax": 0
+      },
+      "sxsch_crosscheck_ok": true,
+      "model": null,
+      "default_ref": "Probe?",
+      "default_value": null,
+      "simplis_template": ".PRINT V(<probe[1]>);.PRINT V(<probe[2]>);.GRAPH \"<if:{'%GAIN_VERTICAL%'=='0'}:db:mag>(:<probe[1]>/:<probe[2]>)\" <guidparam> Curvelabel=\"%GAIN_LABEL%\" nowarn=true yunit=\"<if:{'%GAIN_VERTICAL%'=='0'}:dB:V/V>\" complete=True analysis=\"<if:{'%PLOT_GAIN%'=='1'}:ac:none>\" ylog=lin xlog=auto <if:{'%GAIN_USE_AUTO_LIMITS%'=='0'}:ymax=%GAIN_LIMIT_MAX% ymin=%GAIN_LIMIT_MIN%> <if:{'%GAIN_USE_AUTO_GRID%'=='0'}:ydelta=%GAIN_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%GAIN_COLOR%'!='-1'}:colour=%GAIN_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='1'&&'%CURVE_LOCATION%'=='1'}:axistype=grid> axisname=bodemag order={!%VERTICAL_ORDER%} <ifd:GAIN_AXIS_LABEL:ylabel=\"%GAIN_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_GAIN:userid=%REF%$GAIN.<block> MeasureSpec=\"%MEASURE_SPEC_GAIN%\";.post_process probe_measure %REF%$GAIN.<block> %MEASURE_SPEC_GAIN%>;.GRAPH \"ph(<if:{'%PHASE_VERTICAL%'=='1'}:->:<probe[1]>/:<probe[2]>)\" Curvelabel=\"%PHASE_LABEL%\" nowarn=true yunit=\"degrees\" complete=True analysis=<if:{'%PLOT_PHASE%'=='1'}:\"ac\":\"none\"> ylog=lin xlog=auto <if:{'%PHASE_USE_AUTO_LIMITS%'=='0'}:ymax=%PHASE_LIMIT_MAX% ymin=%PHASE_LIMIT_MIN%> <if:{'%PHASE_USE_AUTO_GRID%'=='0'}:ydelta=%PHASE_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%PHASE_COLOR%'!='-1'}:colour=%PHASE_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='0'&&'%CURVE_LOCATION%'=='1'}:axistype=grid> axisname=bodephase order=%VERTICAL_ORDER% <ifd:PHASE_AXIS_LABEL:ylabel=\"%PHASE_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_PHASE:userid=%REF%$PHASE.<block> MeasureSpec=\"%MEASURE_SPEC_PHASE%\";.post_process probe_measure %REF%$PHASE.<block> %MEASURE_SPEC_PHASE%>",
+      "default_properties": {
+        "CLASS": "PROBE",
+        "GAIN_AXIS_LABEL": "",
+        "GAIN_LABEL": "Gain",
+        "GRAPH_NAME": "",
+        "PARAMS_MENU": "Edit/Add Measurement...",
+        "PARAMSSCRIPT": "edit_probe_measure 'bode'",
+        "PHASE_AXIS_LABEL": "",
+        "PHASE_LABEL": "Phase",
+        "ProbeType": "Bode",
+        "REF": "Probe?",
+        "SIMPLIS_TEMPLATE": ".PRINT V(<probe[1]>);.PRINT V(<probe[2]>);.GRAPH \"<if:{'%GAIN_VERTICAL%'=='0'}:db:mag>(:<probe[1]>/:<probe[2]>)\" <guidparam> Curvelabel=\"%GAIN_LABEL%\" nowarn=true yunit=\"<if:{'%GAIN_VERTICAL%'=='0'}:dB:V/V>\" complete=True analysis=\"<if:{'%PLOT_GAIN%'=='1'}:ac:none>\" ylog=lin xlog=auto <if:{'%GAIN_USE_AUTO_LIMITS%'=='0'}:ymax=%GAIN_LIMIT_MAX% ymin=%GAIN_LIMIT_MIN%> <if:{'%GAIN_USE_AUTO_GRID%'=='0'}:ydelta=%GAIN_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%GAIN_COLOR%'!='-1'}:colour=%GAIN_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='1'&&'%CURVE_LOCATION%'=='1'}:axistype=grid> axisname=bodemag order={!%VERTICAL_ORDER%} <ifd:GAIN_AXIS_LABEL:ylabel=\"%GAIN_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_GAIN:userid=%REF%$GAIN.<block> MeasureSpec=\"%MEASURE_SPEC_GAIN%\";.post_process probe_measure %REF%$GAIN.<block> %MEASURE_SPEC_GAIN%>;.GRAPH \"ph(<if:{'%PHASE_VERTICAL%'=='1'}:->:<probe[1]>/:<probe[2]>)\" Curvelabel=\"%PHASE_LABEL%\" nowarn=true yunit=\"degrees\" complete=True analysis=<if:{'%PLOT_PHASE%'=='1'}:\"ac\":\"none\"> ylog=lin xlog=auto <if:{'%PHASE_USE_AUTO_LIMITS%'=='0'}:ymax=%PHASE_LIMIT_MAX% ymin=%PHASE_LIMIT_MIN%> <if:{'%PHASE_USE_AUTO_GRID%'=='0'}:ydelta=%PHASE_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%PHASE_COLOR%'!='-1'}:colour=%PHASE_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='0'&&'%CURVE_LOCATION%'=='1'}:axistype=grid> axisname=bodephase order=%VERTICAL_ORDER% <ifd:PHASE_AXIS_LABEL:ylabel=\"%PHASE_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_PHASE:userid=%REF%$PHASE.<block> MeasureSpec=\"%MEASURE_SPEC_PHASE%\";.post_process probe_measure %REF%$PHASE.<block> %MEASURE_SPEC_PHASE%>",
+        "SIMULATOR": "DUAL",
+        "StyleNormal": "DefaultProbe",
+        "TEMPLATE": ".KEEP <node[1]> <node[2]>;.GRAPH \"<if:{'%GAIN_VERTICAL%'=='0'}:db:mag>(:<node[1]>/:<node[2]>)\" <guidparam> Curvelabel=\"%GAIN_LABEL%\" nowarn=true yunit=\"<if:{'%GAIN_VERTICAL%'=='0'}:dB:V/V>\" complete=True analysis=\"<if:{'%PLOT_GAIN%'=='1'}:ac:none>\" ylog=lin xlog=auto <if:{'%GAIN_USE_AUTO_LIMITS%'=='0'}:ymax=%GAIN_LIMIT_MAX% ymin=%GAIN_LIMIT_MIN%> <if:{'%GAIN_USE_AUTO_GRID%'=='0'}:ydelta=%GAIN_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%GAIN_COLOR%'!='-1'}:colour=%GAIN_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='1'&&'%CURVE_LOCATION%'=='1'}:axistype=grid>  axisname=bodemag  order={!%VERTICAL_ORDER%} <ifd:GAIN_AXIS_LABEL:ylabel=\"%GAIN_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_GAIN:userid=%REF%$GAIN.<block> MeasureSpec=\"%MEASURE_SPEC_GAIN%\";.post_process probe_measure %REF%$GAIN.<block> %MEASURE_SPEC_GAIN%>;.GRAPH \"ph(<if:{'%PHASE_VERTICAL%'=='1'}:->:<node[1]>/:<node[2]>)\" Curvelabel=\"%PHASE_LABEL%\" nowarn=true yunit=\"degrees\" complete=True analysis=<if:{'%PLOT_PHASE%'=='1'}:\"ac\":\"none\"> ylog=lin xlog=auto <if:{'%PHASE_USE_AUTO_LIMITS%'=='0'}:ymax=%PHASE_LIMIT_MAX% ymin=%PHASE_LIMIT_MIN%> <if:{'%PHASE_USE_AUTO_GRID%'=='0'}:ydelta=%PHASE_GRID%> persistence=%PERSISTENCE% <if:{'%GAIN_COLOR%'=='-1'&&'%PHASE_COLOR%'=='-1'}:colourname=%REF%_bode_color> <if:{'%PHASE_COLOR%'!='-1'}:colour=%PHASE_COLOR%> <ifd:GRAPH_NAME:graphname=\"%GRAPH_NAME%\"> <if:{'%PLOT_GAIN%'=='1'&&'%PLOT_PHASE%'=='1'&&'%VERTICAL_ORDER%'=='0'&&'%CURVE_LOCATION%'=='1'}:axistype=grid>  axisname=bodephase  order=%VERTICAL_ORDER% <ifd:PHASE_AXIS_LABEL:ylabel=\"%PHASE_AXIS_LABEL%\"> <if:{'%USE_GRAPH_NAME_AS_TITLE%'=='1'}:useNameAsTitle=true> <if:{'%SEPARATE_CURVES%=='1'}:separateCurves=true> <ifd:MEASURE_SPEC_PHASE:userid=%REF%$PHASE.<block> MeasureSpec=\"%MEASURE_SPEC_PHASE%\";.post_process probe_measure %REF%$PHASE.<block> %MEASURE_SPEC_PHASE%>",
+        "TEXT": "=OUT/IN",
+        "VALUESCRIPT": "edit_bode_plot_probe2",
+        "guid": "{d29be0aa-f091-46bb-9c71-84df9e3de326}",
+        "StyleSelected": "DefaultSelected"
+      }
+    }
+  }
+}
