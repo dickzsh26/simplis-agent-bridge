@@ -383,7 +383,7 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         self.assertEqual(call_count["n"], 1)
         self.assertEqual(res["total_evals"], 1)
 
-    def test_mcp_server_registers_18_tools(self) -> None:
+    def test_mcp_server_registers_27_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())
         names = sorted(t.name for t in tools)
         expected = sorted(
@@ -404,6 +404,15 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
                 "simplis_auto_tune",
                 "simplis_jobs",
                 "simplis_build_schematic",
+                "simplis_build_component",
+                "simplis_component_read",
+                "simplis_component_read_yaml",
+                "simplis_component_bind_yaml",
+                "simplis_component_preview",
+                "simplis_component_apply",
+                "simplis_component_sync_instances",
+                "simplis_component_editor_start",
+                "simplis_component_editor_stop",
                 "simplis_exec_script",
                 "simplis_diagnose_log",
             ]

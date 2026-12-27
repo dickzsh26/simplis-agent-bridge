@@ -1,24 +1,33 @@
 """Local stdio FastMCP Server for SIMetrix / SIMPLIS (<= 9.1) automation.
 
-Exposes 18 structured tools:
- 1. simplis_check_env          — Verify SIMetrix installation, live GUI responsiveness, and config.yaml
- 2. simplis_gui_control        — List SIMetrix windows, dismiss modal/error popups, or capture window PNG snapshot
- 3. simplis_get_active_context — Query active schematic, open tabs, selected REFs, and loaded memory data groups
- 4. simplis_inspect_hierarchy  — Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees & `.VAR`/`.GLOBALVAR`
- 5. simplis_lint_schematic     — Zero-GUI static schematic lint + cross-layer `.VAR`/`.GLOBALVAR` override resolver
- 6. simplis_summarize_topology — Zero-GUI reverse semantic topology & net-to-pin connectivity extractor
- 7. simplis_search_library     — Zero-GUI read-only search over local `.sxslb` symbols and `.lb`/`.lib` subcircuits
- 8. simplis_patch_schematic    — Safe incremental ASCII/GUI patcher for existing `.sxsch`/`.sxcmp` files
- 9. simplis_run_sim            — Run isolated SIMPLIS (with POP auto-recovery) or SIMetrix SPICE (`.OP`/`.AC`/`.TRAN`)
-10. simplis_query_results      — Zero-rerun inspection/export/operating-point summary from loaded groups or `.sxdat`
-11. simplis_extract_metrics    — Compute AC Bode (fc/PM/GM) & TRAN metrics + PNGs (optional inline Image return)
-12. simplis_measure            — Custom `.meas`-like expression engine + power-stage stress / efficiency / PFM / ZVS
-13. simplis_sweep_params       — Grid / Corner / Monte Carlo + Worst-Case sweep (sync or async background job)
-14. simplis_auto_tune          — Automated closed-loop compensator optimizer + E24 snapping (sync or async)
-15. simplis_jobs               — Query status, list, or cancel asynchronous background jobs
-16. simplis_build_schematic    — Compile YAML topology spec -> deterministic `.sxsch` + Netlist /diag audit
-17. simplis_exec_script        — Guarded native `.sxscr` script escape hatch with timeout & variable capture
-18. simplis_diagnose_log       — Parse SIMPLIS `.err`/`.dbg` logs into categorized root causes & fix hints
+Exposes 27 structured tools:
+ 1. simplis_check_env                — Verify SIMetrix installation, live GUI responsiveness, and config.yaml
+ 2. simplis_gui_control              — List SIMetrix windows, dismiss modal/error popups, or capture window PNG snapshot
+ 3. simplis_get_active_context       — Query active schematic, open tabs, selected REFs, and loaded memory data groups
+ 4. simplis_inspect_hierarchy        — Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees & `.VAR`/`.GLOBALVAR`
+ 5. simplis_lint_schematic           — Zero-GUI static schematic lint + cross-layer `.VAR`/`.GLOBALVAR` override resolver
+ 6. simplis_summarize_topology       — Zero-GUI reverse semantic topology & net-to-pin connectivity extractor
+ 7. simplis_search_library           — Zero-GUI read-only search over local `.sxslb` symbols and `.lb`/`.lib` subcircuits
+ 8. simplis_patch_schematic          — Safe incremental ASCII/GUI patcher for existing `.sxsch`/`.sxcmp` files
+ 9. simplis_run_sim                  — Run isolated SIMPLIS (with POP auto-recovery) or SIMetrix SPICE (`.OP`/`.AC`/`.TRAN`)
+10. simplis_query_results            — Zero-rerun inspection/export/operating-point summary from loaded groups or `.sxdat`
+11. simplis_extract_metrics          — Compute AC Bode (fc/PM/GM) & TRAN metrics + PNGs (optional inline Image return)
+12. simplis_measure                  — Custom `.meas`-like expression engine + power-stage stress / efficiency / PFM / ZVS
+13. simplis_sweep_params             — Grid / Corner / Monte Carlo + Worst-Case sweep (sync or async background job)
+14. simplis_auto_tune                — Automated closed-loop compensator optimizer + E24 snapping (sync or async)
+15. simplis_jobs                     — Query status, list, or cancel asynchronous background jobs
+16. simplis_build_schematic          — Compile YAML topology spec -> deterministic `.sxsch` + Netlist /diag audit
+17. simplis_build_component          — Build a descendable hierarchical `.sxcmp` component (symbol + modports + TabValueDialog)
+18. simplis_component_read           — Read ANY existing `.sxcmp` into a component-agnostic editable YAML manifest
+19. simplis_component_read_yaml      — Read an edit-manifest YAML or component-builder YAML directly (zero-GUI)
+20. simplis_component_bind_yaml      — Non-destructively bind a builder YAML's parameter_dialog to an existing `.sxcmp`
+21. simplis_component_preview        — Validate an edited component manifest and preview line-level changes + unified diff
+22. simplis_component_apply          — Apply line-level outer-symbol & `.GLOBALVAR` patches to `.sxcmp` with byte-exact backup
+23. simplis_component_sync_instances — Sync updated `.sxcmp` template/visibility/controls to placed parent `.sxsch` instances
+24. simplis_component_editor_start   — Start local token-protected WYSIWYG HTML component editor (`127.0.0.1` only)
+25. simplis_component_editor_stop    — Stop local HTML component editor services started in this MCP process
+26. simplis_exec_script              — Guarded native `.sxscr` script escape hatch with timeout & variable capture
+27. simplis_diagnose_log             — Parse SIMPLIS `.err`/`.dbg` logs into categorized root causes & fix hints
 
 Transport: stdio (only runs while an MCP client session is open; 0% CPU when idle;
 never launches SIMetrix.exe automatically under gui_reuse_only license policy).
@@ -39,6 +48,22 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.auto_tune import auto_tune_compensator
+from src.component_edit import (
+    ComponentEditError,
+    apply_manifest,
+    bind_yaml_to_component,
+    preview_manifest,
+    read_component_manifest,
+    read_yaml_document,
+    summarize_manifest,
+)
+from src.component_editor import (
+    default_editor_root,
+    start_editor_service,
+    stop_editor_service,
+)
+from src.component_gen import build_component
+from src.component_instance_sync import sync_component_instances
 from src.env_probe import find_simetrix_install, list_running_simetrix
 from src.gui_bridge import (
     capture_simetrix_window_png,
@@ -76,14 +101,27 @@ mcp = FastMCP(
     name="simplis-agent-bridge",
     instructions=(
         "Local automation bridge for commercial SIMetrix / SIMPLIS (<= 9.1). "
-        "Zero-GUI read-only tools (`simplis_inspect_hierarchy`, `simplis_lint_schematic`, "
+        "Zero-GUI tools (`simplis_inspect_hierarchy`, `simplis_lint_schematic`, "
         "`simplis_summarize_topology`, `simplis_search_library`, `simplis_extract_metrics`, "
-        "`simplis_measure`, `simplis_diagnose_log`) work even when SIMetrix GUI is closed. "
+        "`simplis_measure`, `simplis_diagnose_log`, and the `simplis_component_*` YAML/editor/sync tools) "
+        "work even when SIMetrix GUI is closed. "
         "Before running simulations or GUI tools, check `simplis_check_env`; use `simplis_get_active_context` "
         "or pass `schematic='active'` to operate on the schematic currently open in SIMetrix. "
-        "All simulations run strictly on isolated copies under workdir/."
+        "All simulations run strictly on isolated copies under workdir/. "
+        "For existing `.sxcmp` edits, read to YAML, edit, preview, apply with backup, then sync parent instances."
     ),
 )
+
+
+def _tool_input_path(value: str) -> Path:
+    """Resolve a user-supplied relative path against cwd or project root."""
+    path = Path(value).expanduser()
+    if path.is_absolute():
+        return path
+    for candidate in (Path.cwd() / path, PROJECT_ROOT / path):
+        if candidate.exists():
+            return candidate
+    return Path.cwd() / path
 
 
 def _with_optional_images(payload: dict[str, Any], png_paths: list[str | None], return_image: bool) -> Any:
@@ -596,6 +634,252 @@ def simplis_build_schematic(
     finally:
         if tmp_file is not None:
             tmp_file.unlink(missing_ok=True)
+
+
+@mcp.tool()
+def simplis_build_component(
+    out_sxcmp: str,
+    spec_path: str | None = None,
+    spec: dict[str, Any] | None = None,
+    parent_sxsch: str | None = None,
+    preview_png: str | None = None,
+    ports_preview_png: str | None = None,
+    return_image: bool = False,
+) -> Any:
+    """Build a descendable SIMetrix/SIMPLIS hierarchical component (`.sxcmp`) with module ports & TabValueDialog.
+
+    Creates both an outer block symbol (`coordinate` or `sides` layout) and an embedded child
+    schematic containing one `modport` per pin, plus optional SIMPLIS tabbed parameter dialog
+    (`TABS`/`GROUPS`/`LABELS`/`DESCRIPTIONS`/`PARAMETERS`/`VALUESCRIPT` and parameterized
+    `SIMPLIS_TEMPLATE`). Requires an already-open commercial SIMetrix/SIMPLIS GUI.
+    """
+    try:
+        res = build_component(
+            out_sxcmp=str(_tool_input_path(out_sxcmp)),
+            spec_path=str(_tool_input_path(spec_path)) if spec_path else None,
+            spec=spec,
+            parent_sxsch=str(_tool_input_path(parent_sxsch)) if parent_sxsch else None,
+            preview_png=str(_tool_input_path(preview_png)) if preview_png else None,
+            ports_preview_png=str(_tool_input_path(ports_preview_png)) if ports_preview_png else None,
+        )
+        pngs = [res.get("symbol_preview_png"), res.get("ports_preview_png")] if isinstance(res, dict) else []
+        return _with_optional_images(res, pngs, return_image)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "errors": [str(exc)]}
+
+
+@mcp.tool()
+def simplis_component_read(
+    component_path: str,
+    yaml_out: str | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Read ANY existing SIMetrix `.sxcmp` into a component-agnostic editable YAML manifest (`simplis-component-edit/v1`)."""
+    try:
+        component = _tool_input_path(component_path)
+        yaml_out_path = _tool_input_path(yaml_out) if yaml_out else None
+        res = read_component_manifest(component, yaml_out=yaml_out_path, overwrite=overwrite, write=True)
+        return {
+            "ok": True,
+            "component_path": res["component_path"],
+            "yaml_path": res["yaml_path"],
+            "reused": res["reused"],
+            "summary": res["summary"],
+            "warnings": res["warnings"],
+            "manifest": res["manifest"],
+        }
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "component-read-failed", "error": str(exc)}
+
+
+@mcp.tool()
+def simplis_component_read_yaml(yaml_path: str) -> dict[str, Any]:
+    """Read an existing edit-manifest YAML (`simplis-component-edit/v1`) or component-builder YAML directly (zero-GUI)."""
+    try:
+        return read_yaml_document(_tool_input_path(yaml_path))
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "yaml-read-failed", "error": str(exc)}
+
+
+@mcp.tool()
+def simplis_component_bind_yaml(
+    yaml_path: str,
+    component_path: str | None = None,
+    out_yaml: str | None = None,
+) -> dict[str, Any]:
+    """Non-destructively bind a component-builder YAML's `parameter_dialog` to an existing `.sxcmp` as an edit manifest."""
+    try:
+        return bind_yaml_to_component(
+            _tool_input_path(yaml_path),
+            _tool_input_path(component_path) if component_path else None,
+            out_yaml=_tool_input_path(out_yaml) if out_yaml else None,
+        )
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "yaml-bind-failed", "error": str(exc)}
+
+
+@mcp.tool()
+def simplis_component_preview(
+    yaml_path: str,
+    max_diff_chars: int = 12000,
+    component_path: str | None = None,
+) -> dict[str, Any]:
+    """Validate an edited component YAML manifest (or builder YAML + `component_path`) and preview line-level diff without writing."""
+    tmp_bound: Path | None = None
+    try:
+        path = _tool_input_path(yaml_path)
+        document = read_yaml_document(path)
+        bound_from_builder = False
+        if document["kind"] == "builder_spec":
+            if not component_path:
+                return {
+                    "ok": False,
+                    "code": "target-component-required",
+                    "error": "A builder-spec YAML needs component_path=<existing .sxcmp> before previewing.",
+                }
+            tmp_dir = PROJECT_ROOT / "workdir" / "_mcp_specs"
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            tmp_bound = tmp_dir / f"preview_bound_{uuid.uuid4().hex[:8]}.edit.yaml"
+            bound = bind_yaml_to_component(path, _tool_input_path(component_path), out_yaml=tmp_bound)
+            path = Path(bound["yaml_path"])
+            bound_from_builder = True
+        elif component_path:
+            bind_yaml_to_component(path, _tool_input_path(component_path))
+        res = preview_manifest(path, include_diff=True, max_diff_chars=max_diff_chars)
+        if bound_from_builder:
+            res["bound_from_builder"] = True
+        return res
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "preview-failed", "error": str(exc)}
+    finally:
+        if tmp_bound is not None:
+            tmp_bound.unlink(missing_ok=True)
+
+
+@mcp.tool()
+def simplis_component_apply(
+    yaml_path: str,
+    out_component: str | None = None,
+    component_path: str | None = None,
+    backup: bool = True,
+    allow_stale: bool = False,
+    allow_locked: bool = False,
+    dry_run: bool = False,
+    update_manifest: bool = True,
+) -> dict[str, Any]:
+    """Patch only affected outer-symbol & `.GLOBALVAR` lines of an existing `.sxcmp` (with byte-exact backup & lock/stale guards)."""
+    tmp_bound: Path | None = None
+    try:
+        path = _tool_input_path(yaml_path)
+        document = read_yaml_document(path)
+        bound_from_builder = False
+        if document["kind"] == "builder_spec":
+            if not component_path:
+                return {
+                    "ok": False,
+                    "code": "target-component-required",
+                    "error": "A builder-spec YAML needs component_path=<existing .sxcmp> before applying.",
+                }
+            if dry_run:
+                tmp_dir = PROJECT_ROOT / "workdir" / "_mcp_specs"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                tmp_bound = tmp_dir / f"dryrun_bound_{uuid.uuid4().hex[:8]}.edit.yaml"
+                bound = bind_yaml_to_component(path, _tool_input_path(component_path), out_yaml=tmp_bound)
+            else:
+                bound = bind_yaml_to_component(path, _tool_input_path(component_path))
+            path = Path(bound["yaml_path"])
+            bound_from_builder = True
+        elif component_path:
+            bind_yaml_to_component(path, _tool_input_path(component_path))
+        out = _tool_input_path(out_component) if out_component else None
+        res = apply_manifest(
+            path,
+            out_component=out,
+            backup=backup,
+            allow_stale=allow_stale,
+            allow_locked=allow_locked,
+            dry_run=dry_run,
+            update_manifest=update_manifest,
+        )
+        manifest_after = res.pop("manifest_after", None)
+        if manifest_after is not None:
+            res["manifest_summary"] = summarize_manifest(manifest_after)
+        if bound_from_builder and not dry_run:
+            res["bound_yaml_path"] = str(path)
+        return res
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "apply-failed", "error": str(exc)}
+    finally:
+        if tmp_bound is not None:
+            tmp_bound.unlink(missing_ok=True)
+
+
+@mcp.tool()
+def simplis_component_sync_instances(
+    component_path: str,
+    schematic_paths: list[str] | None = None,
+    root: str | None = None,
+    apply_values: bool = False,
+    allow_locked: bool = False,
+    skip_locked: bool = False,
+    dry_run: bool = False,
+    backup: bool = True,
+) -> dict[str, Any]:
+    """Refresh placed `type="component"` instances in parent `.sxsch` files after editing a `.sxcmp` symbol."""
+    try:
+        paths = [_tool_input_path(p) for p in schematic_paths] if schematic_paths else None
+        root_path = _tool_input_path(root) if root else None
+        return sync_component_instances(
+            _tool_input_path(component_path),
+            schematic_paths=paths,
+            root=root_path,
+            apply_values=apply_values,
+            allow_locked=allow_locked,
+            skip_locked=skip_locked,
+            dry_run=dry_run,
+            backup=backup,
+        )
+    except ComponentEditError as exc:
+        return exc.to_dict()
+    except Exception as exc:
+        return {"ok": False, "code": "instance-sync-failed", "error": str(exc)}
+
+
+@mcp.tool()
+def simplis_component_editor_start(
+    root: str | None = None,
+    port: int = 0,
+) -> dict[str, Any]:
+    """Start a local token-protected WYSIWYG HTML component editor (`127.0.0.1` only) for any `.sxcmp` / YAML under `root`."""
+    try:
+        resolved_root = _tool_input_path(root) if root else None
+        service = start_editor_service(resolved_root, port=port)
+        info = service.info()
+        info["note"] = "Open this URL in a browser to edit `.sxcmp` dialogs/layouts visually."
+        info["default_root"] = str(default_editor_root())
+        return info
+    except Exception as exc:
+        return {"ok": False, "code": "editor-start-failed", "error": str(exc)}
+
+
+@mcp.tool()
+def simplis_component_editor_stop() -> dict[str, Any]:
+    """Stop any local HTML component editor services started in this MCP process."""
+    try:
+        stop_editor_service()
+        return {"ok": True, "stopped": True}
+    except Exception as exc:
+        return {"ok": False, "code": "editor-stop-failed", "error": str(exc)}
 
 
 @mcp.tool()

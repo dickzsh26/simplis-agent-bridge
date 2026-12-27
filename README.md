@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-18%20tools%20(stdio)-teal.svg)](#local-mcp-server-18-tools)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-27%20tools%20(stdio)-teal.svg)](#local-mcp-server-27-tools)
 
 English | [简体中文](README_zh.md)
 
@@ -21,7 +21,7 @@ SIMetrix/SIMPLIS <= 9.1 does not provide an embedded Python API (`import simetri
 1. **Zero Source Contamination**: Never modifies user schematics, sub-blocks, or libraries (safe on read-only UNC/NAS vaults). Every simulation stages isolated copies into `workdir/<job_id>/` — including multi-level `.sxcmp`/`.sxsch` trees and `.INCLUDE`/`.LIB` files.
 2. **Closed-Loop Verification & Auto-Tuning**: Drive POP / AC Bode / TRAN simulations, automatically recover non-convergent POP via native `.TRAN` warm-up + `.OPTIONS POP_USE_TRAN_SNAPSHOT`, extract power-electronics metrics ($f_c$, PM, GM, ripple, soft-start, load-step, ZVS, efficiency), and auto-tune compensators in log-space with E24 snapping.
 3. **Deterministic Schematic Generation & Patching**: Decouple the LLM from fragile canvas coordinates via `YAML topology spec -> deterministic layout compiler -> .sxscr -> .sxsch + Netlist /diag audit`, using empirically calibrated local symbol pin coordinates (`pin_calibrator.py`), plus safe incremental patching (`schematic_patcher.py`) on existing schematics.
-4. **18-Tool Local MCP Server (`stdio`)**: Zero listening ports, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports active-window awareness (`schematic="active"`), GUI window governance & live snapshots (`simplis_gui_control`), zero-rerun `.sxdat` waveform querying (`simplis_query_results`), dual SIMPLIS / SIMetrix SPICE engines, background async jobs (`simplis_jobs`), and optional inline MCP `ImageContent` (`return_image=True`).
+4. **27-Tool Local MCP Server (`stdio`) + Hierarchical `.sxcmp` Component Lifecycle**: Zero listening ports by default, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports active-window awareness (`schematic="active"`), GUI window governance & live snapshots (`simplis_gui_control`), zero-rerun `.sxdat` waveform querying (`simplis_query_results`), dual SIMPLIS / SIMetrix SPICE engines, background async jobs (`simplis_jobs`), optional inline MCP `ImageContent` (`return_image=True`), plus a full **`.sxcmp` hierarchical component suite** (YAML → descendable `.sxcmp` builder with `TabValueDialog`, line-level YAML manifest editor with backups & `.GLOBALVAR` sync, parent-instance sync, and an on-demand `127.0.0.1` token-protected WYSIWYG HTML dialog layout editor).
 
 ---
 
@@ -104,11 +104,23 @@ python -X utf8 src/schematic_gen.py `
   --out output/sync_buck_generated.sxsch `
   --preview-png output/sync_buck_generated_preview.png `
   --verify-sim --tran-png output/sync_buck_generated_tran.png
+
+# Build descendable hierarchical .sxcmp component (symbol + internal modports + TabValueDialog)
+python -X utf8 src/component_gen.py `
+  --spec examples/component_vr_ctrl_36pin_side.yaml `
+  --out output/VR_CTRL_36PIN_SIDE.sxcmp `
+  --parent-demo output/VR_CTRL_36PIN_SIDE_demo.sxsch
+
+# Launch local token-protected WYSIWYG HTML component editor (127.0.0.1 only)
+python -X utf8 src/component_editor.py --root "<path/to/workspace>" --port 8765
+
+# Sync updated .sxcmp symbol template/visibility to already-placed parent .sxsch instances
+python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch>"
 ```
 
 ---
 
-## Local MCP Server (18 Tools)
+## Local MCP Server (27 Tools)
 
 `src/mcp_server.py` runs over `stdio` (starts/stops with your Agent client, zero background daemon ports).
 
@@ -130,6 +142,15 @@ python -X utf8 src/schematic_gen.py `
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator tuning + E24 snapping + before/after Bode PNG (`async_mode=True`, `return_image=True`) |
 | `simplis_jobs` | No | Manage async background jobs (`action="list"|"status"|"cancel"`) with persistent `status.json` |
 | `simplis_build_schematic` | Yes | Compile YAML spec -> Dual-Rail / isolated-LLC / template `.sxsch` + `Netlist /diag` (`return_image=True`) |
+| `simplis_build_component` | Yes | Build descendable `.sxcmp` hierarchical component (`coordinate`/`sides` pin layout + `modport` + `TabValueDialog`) |
+| `simplis_component_read` | No | Parse ANY existing `.sxcmp` into a component-agnostic editable YAML manifest (`simplis-component-edit/v1`) |
+| `simplis_component_read_yaml` | No | Read an edit-manifest YAML or component-builder YAML directly (zero-GUI) |
+| `simplis_component_bind_yaml` | No | Non-destructively bind a builder YAML's `parameter_dialog` to an existing `.sxcmp` as a derived edit manifest |
+| `simplis_component_preview` | No | Validate an edited component manifest and preview line-level symbol/`.GLOBALVAR` changes + unified diff |
+| `simplis_component_apply` | No | Patch only affected outer-symbol & `.GLOBALVAR` lines with byte-exact backup, `.lck`/stale/reference guards |
+| `simplis_component_sync_instances` | No | Sync updated `.sxcmp` `SIMPLIS_TEMPLATE` & display flags to placed parent `.sxsch` instances (preserving values) |
+| `simplis_component_editor_start` | No | Start local `127.0.0.1` token-protected WYSIWYG HTML component dialog/layout editor and return clickable URL |
+| `simplis_component_editor_stop` | No | Stop local HTML component editor services started in this MCP process |
 | `simplis_exec_script` | Yes | Guarded native `.sxscr` script escape hatch with timeout, `AbortSIMPLIS`, and variable capture |
 | `simplis_diagnose_log` | No | Categorize SIMPLIS `.err` / `.dbg` logs into structured root causes and actionable fix hints |
 
@@ -173,10 +194,15 @@ simplis-agent-bridge/
 │   └── symbol_pins.example.json  # Schema template (generate local data/symbol_pins.json via pin_calibrator.py)
 ├── docs/assets/                  # Showcase preview & waveform PNGs
 ├── examples/
-│   ├── buck_spec.yaml            # 12V -> 3V 500kHz synchronous Buck topology YAML
-│   ├── sweep_config.yaml         # 2x2 compensator/cap grid sweep example
-│   ├── auto_tune_config.yaml     # Compensator auto-tune config example
-│   └── monte_carlo_config.yaml   # Monte Carlo + worst-case tolerance study example
+│   ├── buck_spec.yaml                      # 12V -> 3V 500kHz synchronous Buck topology YAML
+│   ├── sweep_config.yaml                   # 2x2 compensator/cap grid sweep example
+│   ├── auto_tune_config.yaml               # Compensator auto-tune config example
+│   ├── monte_carlo_config.yaml             # Monte Carlo + worst-case tolerance study example
+│   ├── component_param_dialog_example.yaml # Tabbed parameter dialog (.sxcmp) example
+│   ├── component_vr_ctrl_36pin.yaml        # 36-pin coordinate-layout .sxcmp spec example
+│   └── component_vr_ctrl_36pin_side.yaml   # 36-pin side-layout + TabValueDialog .sxcmp spec example
+├── scripts/
+│   └── verify.py                 # 5-stage deterministic offline verification gate (py_compile, ruff, domain, tests, audit)
 ├── skill/
 │   └── SKILL.md                  # Reusable Agent Skill & SIMPLIS 9.1 troubleshooting playbook
 ├── src/
@@ -186,27 +212,42 @@ simplis-agent-bridge/
 │   ├── topology_summary.py       # Zero-GUI reverse semantic topology & net-to-pin connectivity extractor
 │   ├── library_index.py          # Zero-GUI local .sxslb / .lb indexer & search
 │   ├── schematic_patcher.py      # Safe incremental ASCII / GUI schematic patcher
+│   ├── component_gen.py          # YAML -> descendable .sxcmp builder (outer symbol + modports + TabValueDialog)
+│   ├── component_edit.py         # Existing .sxcmp -> YAML manifest -> validated line-level patch & .GLOBALVAR sync
+│   ├── component_instance_sync.py# Sync updated .sxcmp template/visibility to placed parent .sxsch instances
+│   ├── component_editor.py       # Local token-protected 127.0.0.1 WYSIWYG HTML editor service
+│   ├── component_editor*.html    # Visual drag-and-drop dialog layout + form + raw YAML editor UI
 │   ├── metrics.py                # Bode, TRAN, safe AST .meas evaluator, stress / efficiency / ZVS
 │   ├── auto_tune.py              # Log-space compensator optimizer + E24 snapping
 │   ├── sweep.py                  # Grid / Corner / Monte Carlo + Worst-Case runner & 3-sigma histograms
 │   ├── jobs.py                   # Thread-backed async background job queue
 │   ├── pin_calibrator.py         # Empirical local symbol pin calibrator -> data/symbol_pins.json
 │   ├── schematic_gen.py          # Deterministic YAML -> .sxscr -> .sxsch compiler + Netlist /diag
-│   ├── mcp_server.py             # 18-tool FastMCP stdio server
+│   ├── mcp_server.py             # 27-tool FastMCP stdio server
 │   └── templates/                # Verified .sxscr script templates (SIMPLIS & SIMetrix SPICE)
 └── tests/
-    └── test_offline.py           # Zero-GUI offline unit & regression test suite (CI-ready)
+    ├── test_offline.py           # Zero-GUI offline simulation/metrics/MCP regression suite (CI-ready)
+    └── test_component_edit.py    # Zero-GUI offline .sxcmp edit, bind, instance-sync & HTTP editor suite
 ```
 
 ---
 
-## Running Offline Tests (No SIMPLIS Required)
+## Running Offline Verification Gate & Tests (No SIMPLIS Required)
 
 ```bash
-pytest tests/test_offline.py -v
-# or without pytest:
-python -m unittest tests/test_offline.py -v
+# Run full 5-stage verification gate (py_compile, ruff, domain/contract checks, unit tests, leak audit)
+python -X utf8 scripts/verify.py
+
+# Or run all offline tests directly:
+pytest tests/ -v
+python -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+---
+
+## Acknowledgments
+
+The hierarchical `.sxcmp` component builder, YAML manifest line-level patcher, parent-instance sync, and local WYSIWYG HTML dialog editor were integrated from [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge) and adapted to this repository's `CloseSheet /noerr /force` governance, isolated workdir layout, self-contained CI test suite, and `verify.py` quality gate.
 
 ---
 

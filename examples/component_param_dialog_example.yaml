@@ -1,0 +1,54 @@
+name: PARAM_DIALOG_TEST
+description: Small hierarchical block with a tabbed parameter-editing dialog
+pins:
+  - name: IN
+    id: A1
+    type: I
+  - name: OUT
+    id: A2
+    type: O
+layout:
+  place: sides
+  side_by_type:
+    I: left
+    O: right
+    P: top
+    G: bottom
+  side_spacing: 200
+  topbottom_spacing: 400
+  side_label_offset: 150
+  label_offset: 80
+  pin_stub_length: 100
+  port_origin: [2400, 2400]
+  port_spacing: 1800
+parameter_dialog:
+  descriptions: ["Edit Parameters", "PARAM_DIALOG_TEST"]
+  tabs:
+    - name: General
+      groups:
+        - name: Main
+          title: Main
+          controls:
+            - name: ENABLE
+              label: Enable
+              default: 1
+              type: BOOL
+              show_on_symbol: false
+            - name: GAIN
+              label: Gain
+              default: 1
+              type: REAL
+              units: V/V
+              range: "0|100"
+              flags: 1
+    - name: Advanced
+      groups:
+        - name: Limits
+          title: Limits
+          controls:
+            - name: MODE
+              label: Mode
+              default: A
+              type: LIST
+              range: "A|B|C"
+              flags: 0

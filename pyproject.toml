@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simplis-agent-bridge"
-version = "0.3.1"
-description = "Local AI Agent automation, GUI window governance, zero-rerun waveform querying, dual SIMPLIS/SPICE simulation, closed-loop auto-tuning, Monte Carlo sweep, and deterministic schematic generation toolchain + 18-tool FastMCP Server for commercial SIMetrix / SIMPLIS (<= 9.1)."
+version = "0.4.0"
+description = "Local AI Agent automation, GUI window governance, zero-rerun waveform querying, dual SIMPLIS/SPICE simulation, closed-loop auto-tuning, Monte Carlo sweep, deterministic schematic generation, and hierarchical .sxcmp component builder/WYSIWYG editor toolchain + 27-tool FastMCP Server for commercial SIMetrix / SIMPLIS (<= 9.1)."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIMPLIS Component Editor · 任意组件</title>
+  <style>
+    :root {
+      --ink: #102a43;
+      --muted: #627d98;
+      --line: #d9e2ec;
+      --soft: #f5f8fc;
+      --card: #ffffff;
+      --accent: #0b7285;
+      --accent-dark: #075a69;
+      --accent-soft: #e6f4f6;
+      --amber: #b7791f;
+      --amber-bg: #fff8e1;
+      --red: #b42318;
+      --red-bg: #fff1f0;
+      --shadow: 0 18px 50px rgba(16, 42, 67, .10), 0 2px 8px rgba(16, 42, 67, .06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      background:
+        radial-gradient(1100px 520px at 85% -10%, #d9f0f4 0%, transparent 70%),
+        radial-gradient(800px 400px at -10% 0%, #e8ecff 0%, transparent 65%),
+        #f0f4f8;
+      min-height: 100vh;
+    }
+    code, .mono { font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace; }
+    .shell { max-width: 1120px; margin: 0 auto; padding: 42px 26px 60px; }
+    .brandbar { display: flex; align-items: center; gap: 12px; color: var(--accent-dark); font-weight: 650; letter-spacing: .06em; font-size: 13px; }
+    .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(145deg, var(--accent) 0%, #0a4f63 100%); display: grid; place-items: center; box-shadow: 0 6px 14px rgba(11, 114, 133, .25); }
+    .logo svg { width: 22px; height: 22px; }
+    .hero { margin-top: 26px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr); gap: 26px; align-items: end; }
+    .hero h1 { font-size: clamp(30px, 4.2vw, 48px); line-height: 1.12; margin: 0 0 14px; letter-spacing: -.025em; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero p.lead { color: #486581; font-size: 16px; line-height: 1.75; margin: 0; max-width: 66ch; }
+    .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 28px 0 26px; }
+    .flow .step { background: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.92); border-radius: 14px; padding: 14px 15px; box-shadow: 0 4px 18px rgba(16,42,67,.05); }
+    .step .num { width: 25px; height: 25px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark); display: grid; place-items: center; font-size: 12px; font-weight: 800; margin-bottom: 8px; }
+    .step strong { display: block; font-size: 14px; margin-bottom: 4px; }
+    .step span { display: block; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .panel { background: var(--card); border: 1px solid rgba(217,226,236,.9); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; }
+    .panel-head { padding: 21px 24px 17px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    .panel-head h2 { margin: 0 0 5px; font-size: 19px; }
+    .panel-head .root { color: var(--muted); font-size: 12px; word-break: break-all; }
+    .tools { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    input[type=text], input[type=search] {
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px; font: inherit; font-size: 13px;
+      color: var(--ink); background: #fff; outline: none; transition: .15s border-color, .15s box-shadow;
+    }
+    input[type=text]:focus, input[type=search]:focus { border-color: #57a8b5; box-shadow: 0 0 0 3px rgba(11,114,133,.12); }
+    button { font: inherit; cursor: pointer; }
+    .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; transition: .15s all; }
+    .btn:hover { background: var(--soft); border-color: #bcccdc; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 5px 14px rgba(11,114,133,.22); }
+    .btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+    .btn:disabled { opacity: .55; cursor: default; box-shadow: none; }
+    .btn.small { padding: 6px 11px; border-radius: 8px; font-size: 12px; }
+    .message { margin: 14px 24px 0; padding: 11px 14px; border-radius: 10px; font-size: 13px; display: none; white-space: pre-wrap; }
+    .message.error { display: block; color: var(--red); background: var(--red-bg); border: 1px solid #ffd7d3; }
+    .message.ok { display: block; color: #12604a; background: #e7f8f0; border: 1px solid #bfe9d8; }
+    .list-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: #7b8794; font-weight: 700; padding: 12px 24px; background: #fbfcfe; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    td { padding: 15px 24px; border-bottom: 1px solid #edf2f7; vertical-align: middle; font-size: 13px; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #f9fcfd; }
+    .comp-name { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+    .comp-path { color: var(--muted); margin-top: 4px; font-size: 11.5px; overflow-wrap: anywhere; }
+    .meta { color: var(--muted); white-space: nowrap; }
+    .chip { display: inline-block; border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 650; white-space: nowrap; }
+    .chip.lock { background: var(--amber-bg); color: var(--amber); }
+    .chip.free { background: #eaf7ef; color: #27795a; }
+    .chip.kind-manifest { background: var(--accent-soft); color: var(--accent-dark); }
+    .chip.kind-builder { background: #efedff; color: #5142a8; }
+    .yaml-panel { margin-top: 18px; }
+    .yaml-desc { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .manual { padding: 18px 24px 22px; background: #fbfdff; border-top: 1px solid var(--line); }
+    .manual label { display: block; font-size: 12px; color: #486581; margin-bottom: 8px; }
+    .manual-row { display: flex; gap: 9px; flex-wrap: wrap; }
+    .manual-row input { flex: 1 1 380px; min-width: 0; }
+    .empty, .loading { padding: 42px 24px; text-align: center; color: var(--muted); font-size: 14px; }
+    .note { color: var(--muted); font-size: 12px; line-height: 1.65; margin-top: 15px; }
+    footer { color: #829ab1; font-size: 12px; line-height: 1.7; margin-top: 20px; padding: 0 4px; }
+    .accent-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #27a97f; margin-right: 5px; }
+    @media (max-width: 800px) {
+      .shell { padding: 25px 14px 40px; }
+      .hero { grid-template-columns: 1fr; }
+      .flow { grid-template-columns: repeat(2, 1fr); }
+      th, td { padding-left: 16px; padding-right: 16px; }
+      .hide-mobile { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brandbar">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7h7v5H4zM13 12h7v5h-7z"/><path d="M8 12v3h5M16 7v5h-3"/><circle cx="4" cy="9.5" r=".5" fill="white"/><circle cx="20" cy="14.5" r=".5" fill="white"/>
+        </svg>
+      </div>
+      SIMPLIS AGENT BRIDGE <span style="color:#9fb3c8;font-weight:400">/</span> COMPONENT EDITOR
+    </div>
+
+    <div class="hero">
+      <div>
+        <h1>任意 <em>.sxcmp</em><br>读取、编辑、回写</h1>
+        <p class="lead">不再为某个器件写死脚本。选择一个组件，先生成可读可改的 YAML 编辑清单，再用表单修改参数默认值、标签、单位、分组或对话框结构；确认预览后只回写受影响的行，内部电路保持原样。</p>
+      </div>
+    </div>
+
+    <div class="flow" aria-label="工作流程">
+      <div class="step"><div class="num">1</div><strong>读取组件</strong><span>解析外层符号属性与参数对话框，生成 YAML。</span></div>
+      <div class="step"><div class="num">2</div><strong>编辑 YAML</strong><span>用页面表单或手写 YAML 修改参数与显示定义。</span></div>
+      <div class="step"><div class="num">3</div><strong>校验预览</strong><span>检查默认值、模板变量、引用关系与差异。</span></div>
+      <div class="step"><div class="num">4</div><strong>确认回写</strong><span>自动备份原文件，只改必要的属性行。</span></div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>选择要编辑的组件</h2>
+          <div class="root" id="root-info">正在读取服务信息…</div>
+        </div>
+        <div class="tools">
+          <input type="search" id="filter" placeholder="筛选名称或路径…" aria-label="筛选组件">
+          <button class="btn" id="refresh">刷新列表</button>
+        </div>
+      </div>
+      <div class="message" id="message" role="alert"></div>
+      <div class="list-wrap">
+        <table>
+          <thead>
+            <tr><th>组件</th><th class="hide-mobile">大小</th><th class="hide-mobile">修改时间</th><th>状态</th><th></th></tr>
+          </thead>
+          <tbody id="rows"><tr><td colspan="5" class="loading">正在扫描工作区中的 .sxcmp …</td></tr></tbody>
+        </table>
+      </div>
+      <div class="manual">
+        <form id="manual-form">
+          <label for="manual-path">也可以直接输入组件或 YAML 路径（相对于工作区根目录，或根目录下的绝对路径；.yaml/.yml 会自动按 YAML 读取）</label>
+          <div class="manual-row">
+            <input type="text" id="manual-path" placeholder="例如 custom_symbol/out_side/VR_CTRL_36PIN_SIDE1.sxcmp 或 component_edits/.../xxx.edit.yaml" spellcheck="false" autocomplete="off">
+            <button type="submit" class="btn">打开并读取</button>
+          </div>
+        </form>
+        <div class="note">页面只监听本机 <code>127.0.0.1</code>，并带有一次性访问令牌。不会写死任何器件：路径、引脚数量、参数名称和对话框结构均在选择后动态读取。读取时若同名 YAML 已有未应用修改，会复用该编辑清单；可在编辑页点击「从组件重置」重新生成。</div>
+      </div>
+    </section>
+
+    <section class="panel yaml-panel">
+      <div class="panel-head">
+        <div>
+          <h2>从 YAML 读取</h2>
+          <div class="yaml-desc">直接打开已有 YAML，不需要先选组件。支持两种文件：<strong>编辑清单</strong>（<code>simplis-component-edit/v1</code>）和 <strong>组件构建规格</strong>（带 <code>name/pins/layout/parameter_dialog</code>）。</div>
+        </div>
+        <div class="tools">
+          <input type="search" id="yaml-filter" placeholder="筛选 YAML 名称或路径…" aria-label="筛选 YAML">
+          <button class="btn" id="yaml-refresh">刷新 YAML</button>
+        </div>
+      </div>
+      <div class="message" id="yaml-message" role="alert"></div>
+      <div class="list-wrap">
+        <table>
+          <thead>
+            <tr><th>YAML 文件</th><th>类型</th><th class="hide-mobile">内容</th><th class="hide-mobile">修改时间</th><th></th></tr>
+          </thead>
+          <tbody id="yaml-rows"><tr><td colspan="5" class="loading">正在扫描可读取的 YAML …</td></tr></tbody>
+        </table>
+      </div>
+      <div class="manual">
+        <form id="yaml-manual-form">
+          <label for="yaml-manual-path">输入 YAML 路径（相对于工作区根目录，或根目录下的绝对路径）</label>
+          <div class="manual-row">
+            <input type="text" id="yaml-manual-path" placeholder="例如 component_edits/.../xxx.edit.yaml 或 simplis_agent_bridge/.../examples/component_vr_ctrl_36pin_side.yaml" spellcheck="false" autocomplete="off">
+            <button type="submit" class="btn">读取 YAML</button>
+          </div>
+        </form>
+        <div class="note"><strong>编辑清单 YAML</strong>：读取后仍指向 <code>source.component</code>，可预览并回写；保存会更新这份清单。<strong>构建规格 YAML</strong>：打开后编辑 <code>description</code> 与 <code>parameter_dialog</code> 并保存 YAML，之后用 <code>simplis_build_component</code> 生成组件；表单只改对话框相关字段，原始 YAML 源码页可编辑完整规格（<code>pins/layout/name</code>）。</div>
+      </div>
+    </section>
+
+    <footer>
+      <span class="accent-dot"></span><span id="status-foot">本地服务就绪</span><br>
+      回写前会自动在可写数据目录的 <code>backups/</code> 下保存原组件副本。若组件正被 SIMetrix 打开（存在 <code>.lck</code>），页面会阻止回写，请先在应用中关闭该组件。参数名被内部电路引用时不能直接改名或删除。
+    </footer>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+    const TOKEN = new URLSearchParams(location.search).get("token") || "";
+    const rowsEl = document.getElementById("rows");
+    const messageEl = document.getElementById("message");
+    const filterEl = document.getElementById("filter");
+    const refreshEl = document.getElementById("refresh");
+    const manualForm = document.getElementById("manual-form");
+    const manualInput = document.getElementById("manual-path");
+    const rootInfoEl = document.getElementById("root-info");
+    const footEl = document.getElementById("status-foot");
+    const yamlRowsEl = document.getElementById("yaml-rows");
+    const yamlFilterEl = document.getElementById("yaml-filter");
+    const yamlRefreshEl = document.getElementById("yaml-refresh");
+    const yamlMessageEl = document.getElementById("yaml-message");
+    const yamlManualForm = document.getElementById("yaml-manual-form");
+    const yamlManualInput = document.getElementById("yaml-manual-path");
+    let allComponents = [];
+    let allYamls = [];
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    }
+    function showMessage(text, kind) {
+      if (!text) { messageEl.className = "message"; messageEl.textContent = ""; return; }
+      messageEl.className = "message " + (kind || "error");
+      messageEl.textContent = text;
+    }
+    function sizeText(n) {
+      if (n == null) return "—";
+      if (n < 1024) return n + " B";
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+      return (n / 1024 / 1024).toFixed(2) + " MB";
+    }
+    function timeText(s) {
+      if (!s) return "—";
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s;
+      const pad = n => String(n).padStart(2, "0");
+      return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    }
+    async function api(path, options) {
+      options = options || {};
+      const headers = Object.assign({"X-Editor-Token": TOKEN}, options.headers || {});
+      if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+      let res;
+      try { res = await fetch(path, Object.assign({}, options, {headers})); }
+      catch (err) { throw new Error("无法连接本地编辑服务：" + err.message); }
+      let data = null;
+      try { data = await res.json(); } catch (err) { /* non-JSON */ }
+      if (!res.ok || (data && data.ok === false)) {
+        const msg = data && data.error ? data.error : ("HTTP " + res.status);
+        const err = new Error(msg); err.code = data && data.code; err.details = data && data.details; err.status = res.status; throw err;
+      }
+      if (data == null) throw new Error("服务返回了非 JSON 响应");
+      return data;
+    }
+    function renderRows() {
+      const filter = (filterEl.value || "").trim().toLowerCase();
+      const list = allComponents.filter(c => !filter || c.name.toLowerCase().includes(filter) || c.path.toLowerCase().includes(filter));
+      if (!list.length) {
+        rowsEl.innerHTML = '<tr><td colspan="5" class="empty">没有匹配的 .sxcmp 组件。可在下方输入路径，或调整工作区根目录后重启服务。</td></tr>';
+        return;
+      }
+      rowsEl.innerHTML = list.map(c => `
+        <tr>
+          <td><div class="comp-name">${esc(c.name)}</div><div class="comp-path mono">${esc(c.path)}</div></td>
+          <td class="meta hide-mobile">${esc(sizeText(c.size_bytes))}</td>
+          <td class="meta hide-mobile">${esc(timeText(c.modified))}</td>
+          <td>${c.locked ? '<span class="chip lock" title="SIMetrix 可能正在打开此组件">GUI 已打开</span>' : '<span class="chip free">可编辑</span>'}</td>
+          <td style="text-align:right"><button class="btn primary small" data-open="${esc(c.path)}">读取并编辑 →</button></td>
+        </tr>`).join("");
+    }
+    async function loadComponents() {
+      refreshEl.disabled = true;
+      showMessage("");
+      rowsEl.innerHTML = '<tr><td colspan="5" class="loading">正在扫描工作区中的 .sxcmp …</td></tr>';
+      try {
+        const data = await api("/api/components?token=" + encodeURIComponent(TOKEN));
+        allComponents = data.components || [];
+        rootInfoEl.textContent = "工作区根目录：" + data.root + "　·　发现 " + allComponents.length + " 个 .sxcmp";
+        footEl.textContent = "本地服务就绪 · " + location.host;
+        renderRows();
+      } catch (err) {
+        showMessage(err.message || String(err), "error");
+        rowsEl.innerHTML = '<tr><td colspan="5" class="empty">读取组件列表失败</td></tr>';
+      } finally { refreshEl.disabled = false; }
+    }
+    async function openComponent(path) {
+      showMessage("正在读取 " + path + " 并生成 YAML …", "ok");
+      document.querySelectorAll("[data-open],[data-open-yaml]").forEach(b => { b.disabled = true; });
+      try {
+        const data = await api("/api/sessions", {method: "POST", body: JSON.stringify({path})});
+        location.href = "/edit/" + encodeURIComponent(data.session.id) + "?token=" + encodeURIComponent(TOKEN);
+      } catch (err) {
+        showMessage(err.message || String(err), "error");
+        document.querySelectorAll("[data-open],[data-open-yaml]").forEach(b => { b.disabled = false; });
+      }
+    }
+    function showYamlMessage(text, kind) {
+      if (!text) { yamlMessageEl.className = "message"; yamlMessageEl.textContent = ""; return; }
+      yamlMessageEl.className = "message " + (kind || "error");
+      yamlMessageEl.textContent = text;
+    }
+    function renderYamlRows() {
+      const filter = (yamlFilterEl.value || "").trim().toLowerCase();
+      const list = allYamls.filter(y => !filter || y.name.toLowerCase().includes(filter) || y.path.toLowerCase().includes(filter));
+      if (!list.length) {
+        yamlRowsEl.innerHTML = '<tr><td colspan="5" class="empty">没有匹配的可读 YAML。可输入编辑清单（*.edit.yaml）或组件构建规格 YAML 的路径。</td></tr>';
+        return;
+      }
+      yamlRowsEl.innerHTML = list.map(y => {
+        const isBuilder = y.kind === "builder_spec";
+        const kindHtml = isBuilder ? '<span class="chip kind-builder">构建规格</span>' : '<span class="chip kind-manifest">编辑清单</span>';
+        return `<tr>
+          <td><div class="comp-name">${esc(y.name)}</div><div class="comp-path mono">${esc(y.path)}</div></td>
+          <td>${kindHtml}</td>
+          <td class="meta hide-mobile">${esc(String(y.parameter_count ?? 0))} 参数 · ${esc(String(y.pin_count ?? 0))} pins</td>
+          <td class="meta hide-mobile">${esc(timeText(y.modified))}</td>
+          <td style="text-align:right"><button class="btn primary small" data-open-yaml="${esc(y.path)}">从 YAML 读取 →</button></td>
+        </tr>`;
+      }).join("");
+    }
+    async function loadYamls() {
+      yamlRefreshEl.disabled = true;
+      showYamlMessage("");
+      yamlRowsEl.innerHTML = '<tr><td colspan="5" class="loading">正在扫描可读取的 YAML …</td></tr>';
+      try {
+        const data = await api("/api/yaml-documents?token=" + encodeURIComponent(TOKEN));
+        allYamls = data.documents || [];
+        renderYamlRows();
+      } catch (err) {
+        showYamlMessage(err.message || String(err), "error");
+        yamlRowsEl.innerHTML = '<tr><td colspan="5" class="empty">读取 YAML 列表失败</td></tr>';
+      } finally { yamlRefreshEl.disabled = false; }
+    }
+    async function openYaml(path) {
+      showYamlMessage("正在读取 YAML：" + path + " …", "ok");
+      document.querySelectorAll("[data-open],[data-open-yaml]").forEach(b => { b.disabled = true; });
+      try {
+        const data = await api("/api/sessions", {method: "POST", body: JSON.stringify({yaml_path: path})});
+        location.href = "/edit/" + encodeURIComponent(data.session.id) + "?token=" + encodeURIComponent(TOKEN);
+      } catch (err) {
+        showYamlMessage(err.message || String(err), "error");
+        document.querySelectorAll("[data-open],[data-open-yaml]").forEach(b => { b.disabled = false; });
+      }
+    }
+    rowsEl.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-open]");
+      if (btn) openComponent(btn.getAttribute("data-open"));
+    });
+    yamlRowsEl.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-open-yaml]");
+      if (btn) openYaml(btn.getAttribute("data-open-yaml"));
+    });
+    refreshEl.addEventListener("click", loadComponents);
+    yamlRefreshEl.addEventListener("click", loadYamls);
+    filterEl.addEventListener("input", renderRows);
+    yamlFilterEl.addEventListener("input", renderYamlRows);
+    manualForm.addEventListener("submit", ev => {
+      ev.preventDefault();
+      const value = manualInput.value.trim();
+      if (!value) { showMessage("请输入 .sxcmp 或 .yaml 路径", "error"); manualInput.focus(); return; }
+      if (/\.(ya?ml)$/i.test(value)) openYaml(value); else openComponent(value);
+    });
+    yamlManualForm.addEventListener("submit", ev => {
+      ev.preventDefault();
+      const value = yamlManualInput.value.trim();
+      if (!value) { showYamlMessage("请输入 YAML 路径", "error"); yamlManualInput.focus(); return; }
+      openYaml(value);
+    });
+    if (!TOKEN) {
+      showMessage("缺少访问令牌。请使用启动服务时打印的完整 URL（包含 ?token=…）。", "error");
+      rowsEl.innerHTML = "";
+    } else {
+      loadComponents();
+      loadYamls();
+    }
+  })();
+  </script>
+</body>
+</html>

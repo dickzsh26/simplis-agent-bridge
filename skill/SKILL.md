@@ -24,7 +24,7 @@ Python executable: `python` (Python 3.11+ with `requirements.txt` installed)
 
 ## 2. Preferred Entry Points (MCP Tools & Equivalent CLI)
 
-### Option A: Local MCP Server (`simplis`, 18 tools)
+### Option A: Local MCP Server (`simplis`, 27 tools)
 If the `simplis` MCP server is connected, prefer calling its structured tools directly (avoids Windows PowerShell quoting issues). Zero-GUI read-only tools work even when SIMetrix GUI is closed:
 
 | MCP Tool | GUI Needed | Purpose |
@@ -45,6 +45,15 @@ If the `simplis` MCP server is connected, prefer calling its structured tools di
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator optimizer + E24 snapping + before/after Bode PNG (supports `async_mode=True` & `return_image=True`) |
 | `simplis_jobs` | No | List, check progress/status, or cancel asynchronous background jobs (`action="list"|"status"|"cancel"`) |
 | `simplis_build_schematic` | Yes | Compile YAML spec -> Dual-Rail/isolated-LLC/zoned `.sxsch` + `Netlist /diag` + PNG preview (`return_image=True` inline) |
+| `simplis_build_component` | Yes | Build descendable `.sxcmp` hierarchical component (`coordinate`/`sides` layout + `modport` + `TabValueDialog`, `return_image=True`) |
+| `simplis_component_read` | No | Read ANY existing `.sxcmp` into a component-agnostic editable YAML manifest (`simplis-component-edit/v1`) |
+| `simplis_component_read_yaml` | No | Read an edit-manifest YAML or component-builder YAML directly without touching a `.sxcmp` |
+| `simplis_component_bind_yaml` | No | Non-destructively bind a builder YAML's `parameter_dialog` to an existing `.sxcmp` as a derived edit manifest |
+| `simplis_component_preview` | No | Validate an edited component manifest and preview line-level changes + unified diff without writing |
+| `simplis_component_apply` | No | Patch only affected outer-symbol & `.GLOBALVAR` lines with byte-exact backup & `.lck`/stale/reference guards |
+| `simplis_component_sync_instances` | No | Refresh already-placed parent `.sxsch` instances (`SIMPLIS_TEMPLATE` + visibility/controls) while preserving custom values |
+| `simplis_component_editor_start` | No | Start local `127.0.0.1` token-protected WYSIWYG HTML component editor and return clickable URL |
+| `simplis_component_editor_stop` | No | Stop local HTML component editor services started in this MCP process |
 | `simplis_exec_script` | Yes | Guarded native `.sxscr` script escape hatch with timeout, safety checks & variable capture |
 | `simplis_diagnose_log` | No | Categorize SIMPLIS `.err` / `.dbg` failures into actionable fix hints |
 

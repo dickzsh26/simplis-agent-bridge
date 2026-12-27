@@ -1,0 +1,1672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIMPLIS Component Editor</title>
+  <style>
+    :root {
+      --ink: #102a43;
+      --muted: #627d98;
+      --faint: #829ab1;
+      --line: #d9e2ec;
+      --soft: #f5f8fc;
+      --card: #ffffff;
+      --accent: #0b7285;
+      --accent-dark: #075a69;
+      --accent-soft: #e6f4f6;
+      --purple: #5b4db1;
+      --purple-soft: #efedff;
+      --green: #12604a;
+      --green-bg: #e9f8f1;
+      --amber: #945d0a;
+      --amber-bg: #fff7df;
+      --red: #b42318;
+      --red-bg: #fff1f0;
+      --shadow: 0 16px 44px rgba(16, 42, 67, .08), 0 2px 8px rgba(16, 42, 67, .05);
+      --mono: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      background:
+        radial-gradient(950px 380px at 95% -8%, #d8eff4 0%, transparent 70%),
+        radial-gradient(780px 350px at 0% 0%, #ebeaff 0%, transparent 65%),
+        #f2f5f9;
+      min-height: 100vh;
+    }
+    code, .mono { font-family: var(--mono); }
+    .topbar { background: rgba(8, 37, 58, .96); color: #d9e8f5; padding: 12px 0; box-shadow: 0 3px 18px rgba(4, 25, 40, .2); }
+    .topbar-in { max-width: 1240px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .09em; font-weight: 700; color: #b8d0e4; }
+    .brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(145deg, #16a3b9, #0b7285); display: grid; place-items: center; }
+    .brand-mark svg { width: 18px; height: 18px; }
+    .top-link { color: #b8d0e4; text-decoration: none; font-size: 13px; padding: 6px 10px; border-radius: 8px; transition: .15s; }
+    .top-link:hover { color: #fff; background: rgba(255,255,255,.09); }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 25px 24px 65px; }
+    .head-card { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 17px; }
+    .eyebrow { font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-dark); margin-bottom: 8px; }
+    h1 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.025em; margin: 0 0 8px; overflow-wrap: anywhere; }
+    .paths { color: var(--muted); font-size: 12px; line-height: 1.8; word-break: break-all; }
+    .paths .label { color: var(--faint); display: inline-block; min-width: 82px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; transition: .15s all; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .btn:hover { background: var(--soft); border-color: #bcccdc; }
+    .btn:disabled { opacity: .5; cursor: default; pointer-events: none; }
+    .btn.primary { color: #fff; border-color: var(--accent); background: var(--accent); box-shadow: 0 6px 15px rgba(11, 114, 133, .24); }
+    .btn.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+    .btn.danger { color: #fff; border-color: var(--red); background: var(--red); box-shadow: 0 6px 15px rgba(180, 35, 24, .2); }
+    .btn.danger:hover { background: #8f1b12; border-color: #8f1b12; }
+    .btn.ghost-danger { color: var(--red); }
+    .btn.small { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 3px 0 0; }
+    .chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 11.5px; color: #486581; font-weight: 600; }
+    .chip strong { color: var(--accent-dark); }
+    .chip.warn { background: var(--amber-bg); border-color: #ffe1a6; color: var(--amber); }
+    .banner { margin-bottom: 14px; border-radius: 12px; padding: 12px 15px; border: 1px solid var(--line); background: #fff; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .banner.error { color: var(--red); background: var(--red-bg); border-color: #ffd7d3; }
+    .banner.ok { color: var(--green); background: var(--green-bg); border-color: #bfe9d8; }
+    .banner.info { color: #265b70; background: #eef8fb; border-color: #cceaf1; }
+    .bind-card { border-color: #b9d7ef; background: linear-gradient(120deg, #f3f9ff, #ffffff); }
+    .bind-title { font-size: 15px; font-weight: 750; color: #164e73; margin-bottom: 5px; }
+    .bind-text { font-size: 12px; line-height: 1.7; color: #486581; margin: 0 0 11px; }
+    .bind-target-line { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .bind-target-line label { font-size: 12px; font-weight: 650; color: #334e68; white-space: nowrap; }
+    .bind-target-line select { flex: 1 1 420px; max-width: 760px; }
+    .bind-hint { color: var(--muted); font-size: 11.5px; line-height: 1.65; margin-top: 8px; }
+    .param-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; align-items: end; }
+    .param-grid .wide { grid-column: span 2; }
+    .param-grid .checkbox-field { align-self: end; padding-bottom: 8px; }
+    .param-pos { font-size: 11.5px; color: var(--muted); line-height: 1.7; padding-bottom: 4px; }
+    .tabs-shell { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 14px 0 15px; flex-wrap: wrap; }
+    .mode-buttons { display: inline-flex; padding: 4px; background: #e7eef5; border-radius: 12px; gap: 2px; }
+    .mode-btn { border: 0; background: transparent; padding: 8px 15px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 650; color: #486581; cursor: pointer; }
+    .mode-btn.active { background: #fff; color: var(--accent-dark); box-shadow: 0 2px 8px rgba(16,42,67,.12); }
+    .save-status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+    .save-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9fb3c8; }
+    .save-status.ok::before { background: #25a47a; }
+    .save-status.dirty::before, .save-status.saving::before { background: #d49a1a; }
+    .save-status.error { color: var(--red); }
+    .save-status.error::before { background: var(--red); }
+    .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 17px; align-items: start; }
+    .editor-layout.builder-mode { grid-template-columns: minmax(0, 1fr); }
+    .editor-layout.builder-mode .side-card { display: none; }
+    .card { background: var(--card); border: 1px solid rgba(217,226,236,.95); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 15px; }
+    .section-title { font-size: 15px; font-weight: 750; margin: 0 0 3px; }
+    .section-sub { color: var(--muted); font-size: 12px; margin: 0 0 14px; line-height: 1.6; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field > span { font-size: 11.5px; color: #486581; font-weight: 650; letter-spacing: .01em; }
+    .field > span small { color: var(--faint); font-weight: 500; letter-spacing: 0; margin-left: 4px; }
+    input[type=text], input[type=search], input[type=number], select, textarea {
+      width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+      padding: 8px 10px; font: inherit; font-size: 13px; outline: none; min-width: 0; transition: border-color .15s, box-shadow .15s;
+    }
+    input[type=text]:focus, input[type=number]:focus, select:focus, textarea:focus { border-color: #51a4b1; box-shadow: 0 0 0 3px rgba(11,114,133,.11); }
+    input.mono { font-family: var(--mono); font-size: 12.5px; }
+    select { padding-right: 24px; }
+    .control-grid { display: grid; grid-template-columns: 1.25fr 1.35fr 1.2fr .9fr .65fr; gap: 11px; align-items: end; }
+    .control-grid .wide { grid-column: span 2; }
+    .checkbox-field { flex-direction: row; align-items: center; gap: 7px; padding-bottom: 8px; font-size: 12px; color: #486581; cursor: pointer; white-space: nowrap; }
+    .checkbox-field input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+    .tab-card { background: #fff; border: 1px solid rgba(217,226,236,.95); border-radius: 16px; box-shadow: var(--shadow); margin-bottom: 15px; overflow: hidden; }
+    .tab-band { display: flex; align-items: center; gap: 10px; padding: 11px 17px; background: linear-gradient(90deg, #eef9fb, #f7fbfd); border-bottom: 1px solid #cfe7ec; }
+    .band-label { font-size: 10px; font-weight: 800; letter-spacing: .11em; padding: 4px 7px; border-radius: 6px; background: var(--accent); color: #fff; white-space: nowrap; }
+    .tab-name-input { border-color: transparent !important; background: transparent !important; font-size: 15px !important; font-weight: 750; padding: 5px 7px !important; box-shadow: none !important; flex: 1 1 200px; max-width: 430px; }
+    .tab-name-input:hover, .tab-name-input:focus { background: #fff !important; border-color: var(--line) !important; }
+    .tab-body { padding: 15px 16px 17px; }
+    .group-card { background: #fbfdff; border: 1px solid #e2ecf3; border-radius: 12px; margin-bottom: 13px; overflow: hidden; }
+    .group-card:last-of-type { margin-bottom: 0; }
+    .group-head { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-bottom: 1px solid #e7eff5; background: #f7fbfd; flex-wrap: wrap; }
+    .group-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--purple); flex: 0 0 auto; }
+    .group-title-input { flex: 1 1 180px; max-width: 360px; font-weight: 700 !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; padding: 5px 6px !important; }
+    .group-title-input:hover, .group-title-input:focus { background: #fff !important; border-color: var(--line) !important; }
+    .group-body { padding: 12px; }
+    .control-card { border: 1px solid #dde8f0; background: #fff; border-radius: 10px; padding: 10px 12px 11px; margin-bottom: 10px; }
+    .control-top { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+    .control-number { font-family: var(--mono); font-size: 10px; color: #7b8794; background: #eef3f8; padding: 2px 6px; border-radius: 5px; }
+    .control-name-preview { color: var(--accent-dark); font-size: 12px; font-weight: 700; background: var(--accent-soft); padding: 2px 7px; border-radius: 5px; overflow-wrap: anywhere; }
+    .control-top .spacer { flex: 1; }
+    .icon-btn { border: 1px solid transparent; border-radius: 7px; background: transparent; font: inherit; font-size: 11.5px; font-weight: 600; color: #627d98; padding: 4px 7px; cursor: pointer; }
+    .icon-btn:hover { background: #f0f4f8; color: #334e68; border-color: #d9e2ec; }
+    .icon-btn.danger:hover { color: var(--red); background: var(--red-bg); border-color: #ffd7d3; }
+    .advanced { margin-top: 9px; border-top: 1px dashed #e3ebf2; padding-top: 7px; }
+    .advanced summary, .symbol-props summary, .yaml-details summary { cursor: pointer; color: #627d98; font-size: 11.5px; font-weight: 600; user-select: none; }
+    .advanced summary:hover { color: var(--accent-dark); }
+    .advanced-grid { display: grid; grid-template-columns: 1fr 1.6fr .55fr .55fr .55fr; gap: 9px; align-items: end; margin-top: 9px; }
+    .mini-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+    .group-add { margin-top: 3px; }
+    .dashed-btn { width: 100%; border: 1px dashed #b9cfdd; background: rgba(255,255,255,.65); color: var(--accent-dark); border-radius: 9px; padding: 8px 11px; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; transition: .15s; }
+    .dashed-btn:hover { background: #fff; border-color: #6eb4c0; }
+    .add-tab-wrap { margin-top: 3px; }
+    .empty-dialog { border: 1px dashed #b9cfdd; background: #fbfdff; text-align: center; padding: 32px 20px; }
+    .empty-dialog h3 { margin: 0 0 6px; font-size: 16px; }
+    .empty-dialog p { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+    .side-card { background: rgba(255,255,255,.76); border: 1px solid rgba(217,226,236,.9); border-radius: 16px; padding: 16px 17px; position: sticky; top: 14px; }
+    .side-card h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-dark); margin: 0 0 9px; }
+    .side-card ul { margin: 0 0 17px; padding-left: 17px; color: #486581; font-size: 12px; line-height: 1.8; }
+    .side-card li::marker { color: #8ab6c1; }
+    .side-card p { color: var(--muted); font-size: 11.5px; line-height: 1.7; margin: 0 0 12px; }
+    .yaml-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+    .yaml-note { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 0 0 10px; }
+    #yaml-source { min-height: 570px; resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; tab-size: 2; white-space: pre; overflow: auto; background: #0f2233; color: #d7e7f4; border-color: #0f2233; padding: 16px 17px; border-radius: 12px; }
+    .symbol-props { padding: 14px 17px; }
+    .symbol-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 12px; align-items: center; }
+    .symbol-key { font-family: var(--mono); font-size: 12px; color: var(--accent-dark); overflow-wrap: anywhere; }
+    .wys-intro { display: flex; justify-content: space-between; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; padding: 0 4px; }
+    .wys-intro h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.015em; }
+    .wys-intro p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+    .wys-flow-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+    .wys-flow-chips span { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; color: #486581; font-size: 11.5px; font-weight: 600; }
+    .wys-shell { background: #fff; border: 1px solid rgba(185, 204, 218, .95); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+    .wys-tabbar { display: flex; align-items: flex-end; gap: 4px; padding: 13px 18px 0; background: linear-gradient(#eaf1f7, #dbe7f0); border-bottom: 1px solid #b9ccda; flex-wrap: wrap; }
+    .wys-tab-btn { border: 1px solid #b9ccda; border-bottom: 0; background: #d7e4ee; color: #334e68; border-radius: 10px 10px 0 0; padding: 8px 16px 7px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; min-width: 84px; position: relative; }
+    .wys-tab-btn:hover { background: #edf6fb; }
+    .wys-tab-btn.active { background: #fff; color: var(--accent-dark); font-weight: 750; margin-bottom: -1px; padding-bottom: 10px; box-shadow: inset 0 3px 0 var(--accent); }
+    .wys-tab-add { border: 1px dashed #9bb8c9; background: rgba(255,255,255,.55); color: var(--accent-dark); border-radius: 8px 8px 0 0; padding: 7px 11px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; margin: 0 0 3px 4px; }
+    .wys-tab-add:hover { background: #fff; }
+    .wys-body { padding: 18px 22px 22px; background: #fff; }
+    .wys-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .wys-kicker { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: #8aa0b5; text-transform: uppercase; margin-right: 7px; }
+    .wys-stats { color: var(--muted); font-size: 12px; margin-left: 10px; }
+    .wys-scroll { overflow: auto; padding: 10px 6px 12px; background: #fff; border-radius: 10px; }
+    .wys-grid { --cell-w: 330px; --cell-h: 88px; display: grid; grid-template-columns: repeat(var(--wys-cols), var(--cell-w)); grid-auto-rows: var(--cell-h); width: max-content; min-width: 100%; position: relative; padding: 6px; background-image: linear-gradient(#eef3f8 1px, transparent 1px), linear-gradient(90deg, #eef3f8 1px, transparent 1px); background-size: var(--cell-w) var(--cell-h); background-position: 6px 6px; border: 1px solid #e3edf4; border-radius: 10px; }
+    .wys-grid.wys-grid-drop-active { box-shadow: inset 0 0 0 2px #7fb9c9; }
+    .wys-group { position: relative; z-index: 1; box-sizing: border-box; padding: 10px 7px 7px; }
+    .wys-group-box { position: relative; width: 100%; height: 100%; border: 1.5px solid #8eb3c6; border-radius: 9px; background: rgba(247,251,253,.94); box-shadow: 0 2px 7px rgba(16,42,67,.06); padding: 17px 9px 8px; box-sizing: border-box; }
+    .wys-group.dragging { opacity: .42; }
+    .wys-group-legend { position: absolute; top: -12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #8eb3c6; border-radius: 6px; padding: 2px 8px 2px 4px; box-shadow: 0 1px 4px rgba(16,42,67,.06); max-width: calc(100% - 150px); }
+    .wys-group-handle { cursor: grab; color: #6b91a8; font-size: 15px; line-height: 1; padding: 0 2px; user-select: none; }
+    .wys-group-handle:active { cursor: grabbing; }
+    .wys-group-name { font-size: 12px; font-weight: 750; color: #164e73; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wys-group-tools { position: absolute; top: -12px; right: 8px; z-index: 5; display: flex; align-items: center; gap: 1px; background: #fff; border: 1px solid #cbdbe6; border-radius: 6px; padding: 1px 3px; box-shadow: 0 1px 4px rgba(16,42,67,.05); }
+    .wys-tool-btn { border: 1px solid transparent; background: transparent; color: #5d788e; border-radius: 4px; padding: 2px 4px; font: inherit; font-size: 10px; line-height: 1.35; cursor: pointer; white-space: nowrap; }
+    .wys-tool-btn:hover { background: #eaf4f8; color: var(--accent-dark); border-color: #c9e1e8; }
+    .wys-tool-btn.danger:hover { background: var(--red-bg); color: var(--red); border-color: #ffd7d3; }
+    .wys-group-grid { display: grid; grid-template-columns: repeat(var(--gcols), minmax(0, 1fr)); grid-template-rows: repeat(var(--grows), minmax(0, 1fr)); gap: 6px; height: 100%; width: 100%; }
+    .wys-slot { position: relative; min-width: 0; min-height: 0; border-radius: 7px; display: flex; align-items: stretch; justify-content: stretch; transition: .12s; }
+    .wys-slot.empty { border: 1px dashed rgba(124,160,180,.32); background: rgba(255,255,255,.33); align-items: center; justify-content: center; }
+    .wys-slot-hint { font-size: 10px; color: #8faabd; opacity: 0; transition: .12s; pointer-events: none; }
+    body.wys-dragging-control .wys-slot.empty .wys-slot-hint { opacity: .9; }
+    .wys-slot.drop-ok { outline: 2px dashed #1e96aa; outline-offset: -2px; background: #e6f5f8; }
+    .wys-slot.drop-bad { outline: 2px solid var(--red); outline-offset: -2px; background: var(--red-bg); }
+    .wys-control { position: relative; width: 100%; min-width: 0; height: 100%; box-sizing: border-box; border: 1px solid #cbdbe7; border-radius: 8px; background: #fff; box-shadow: 0 2px 5px rgba(16,42,67,.07); padding: 7px 10px 6px 12px; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: grab; user-select: none; overflow: hidden; }
+    .wys-control:hover { border-color: #5fa5b3; box-shadow: 0 3px 10px rgba(11,114,133,.17); }
+    .wys-control:active { cursor: grabbing; }
+    .wys-control.dragging { opacity: .32; }
+    .wys-control-label { font-size: 12px; font-weight: 700; color: #334e68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+    .wys-control.symbol-hidden { border-style: dashed; background: #fffdf6; }
+    .wys-symbol-hidden { display: inline-block; font-size: 9px; font-weight: 650; color: #945d0a; background: #fff7df; border: 1px solid #ffe1a6; border-radius: 4px; padding: 0 3px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
+    .wys-control-field { display: flex; align-items: center; gap: 5px; border: 1px solid #d7e2eb; border-radius: 5px; background: #f8fbfd; padding: 3px 6px; font-family: var(--mono); font-size: 11.5px; color: #102a43; overflow: hidden; }
+    .wys-control-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wys-control-unit { color: #55788f; font-size: 10px; white-space: nowrap; }
+    .wys-control-type { color: #8ba0b3; font-size: 8.5px; letter-spacing: .02em; white-space: nowrap; }
+    .wys-drag-grip { position: absolute; top: 4px; right: 40px; color: #9bb3c5; font-size: 12px; line-height: 1; pointer-events: none; }
+    .wys-card-edit { position: absolute; top: 3px; right: 22px; z-index: 2; border: 0; border-radius: 4px; background: transparent; color: #7ba0b7; font-size: 11px; line-height: 1.4; padding: 1px 4px; cursor: pointer; }
+    .wys-card-edit:hover { background: var(--accent-soft); color: var(--accent-dark); }
+    .wys-card-remove { position: absolute; top: 3px; right: 4px; z-index: 2; border: 0; border-radius: 4px; background: transparent; color: #9fb3c8; font-size: 10px; line-height: 1.4; padding: 1px 4px; cursor: pointer; }
+    .wys-card-remove:hover { background: var(--red-bg); color: var(--red); }
+    .wys-empty { padding: 42px 22px; text-align: center; color: var(--muted); background: #f9fcfd; border: 1px dashed #b9cfdd; border-radius: 10px; }
+    .wys-empty h3 { font-size: 16px; color: #334e68; margin: 0 0 5px; }
+    .wys-empty p { font-size: 12.5px; margin: 0 0 14px; }
+    .wys-empty-icon { font-size: 28px; color: #8fb4c5; margin-bottom: 6px; }
+    .wys-help { margin-top: 14px; padding: 14px 18px; }
+    .wys-help summary { cursor: pointer; font-size: 13px; font-weight: 650; color: #334e68; }
+    .wys-help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 22px; margin-top: 11px; color: #55788f; font-size: 12px; line-height: 1.75; }
+    .wys-help b { color: #1d5878; }
+    .wys-bottom-line { margin-top: 13px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+    .wys-dot { width: 7px; height: 7px; border-radius: 50%; background: #27a97f; display: inline-block; flex: 0 0 auto; }
+    dialog { border: 0; border-radius: 18px; padding: 0; max-width: min(820px, calc(100vw - 36px)); width: 100%; box-shadow: 0 30px 90px rgba(4, 25, 40, .35); color: var(--ink); }
+    dialog::backdrop { background: rgba(8, 24, 39, .56); backdrop-filter: blur(3px); }
+    .dialog-head { padding: 21px 24px 15px; border-bottom: 1px solid var(--line); }
+    .dialog-head h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.01em; }
+    .dialog-sub { color: var(--muted); font-size: 12px; line-height: 1.6; word-break: break-all; }
+    .dialog-body { padding: 17px 24px 5px; max-height: min(56vh, 560px); overflow: auto; }
+    .dialog-body h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #627d98; }
+    .change-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .change-list li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; background: #f8fbfd; border: 1px solid #e5eef4; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+    .change-kind { background: var(--accent-soft); color: var(--accent-dark); font-size: 10.5px; font-weight: 700; border-radius: 5px; padding: 2px 6px; white-space: nowrap; }
+    .change-name { font-family: var(--mono); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+    .change-arrow { color: #486581; overflow-wrap: anywhere; }
+    .dialog-warn { border-radius: 9px; padding: 9px 11px; font-size: 12px; line-height: 1.65; margin: 0 0 13px; }
+    .dialog-warn.amber { background: var(--amber-bg); color: var(--amber); border: 1px solid #ffe1a6; }
+    .dialog-warn.red { background: var(--red-bg); color: var(--red); border: 1px solid #ffd7d3; }
+    .diff-details { margin: 0 0 12px; }
+    .diff-pre { background: #0f2233; color: #d7e7f4; border-radius: 9px; padding: 12px; font-family: var(--mono); font-size: 11px; line-height: 1.55; overflow: auto; max-height: 240px; white-space: pre; margin: 9px 0 0; }
+    .dialog-foot { padding: 15px 24px 20px; display: flex; justify-content: flex-end; gap: 9px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+    .muted { color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .error-inline { color: var(--red); background: var(--red-bg); border: 1px solid #ffd7d3; border-radius: 9px; padding: 9px 11px; font-size: 12px; line-height: 1.65; margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .fatal { padding: 40px 24px; text-align: center; color: var(--red); font-size: 14px; }
+    @media (max-width: 760px) { .wys-help-grid { grid-template-columns: 1fr; } .wys-body { padding: 14px 10px 16px; } .wys-group-tools { position: static; order: 3; margin-bottom: 4px; } .wys-group-box { padding-top: 9px; } .wys-group-legend { position: static; display: inline-flex; max-width: 100%; margin-bottom: 6px; } }
+    @media (max-width: 620px) { .param-grid { grid-template-columns: 1fr 1fr; } .param-grid .wide { grid-column: span 2; } }
+    @media (max-width: 1040px) { .editor-layout { grid-template-columns: 1fr; } .side-card { position: static; order: -1; } .control-grid { grid-template-columns: 1fr 1fr; } .control-grid .wide { grid-column: span 2; } .advanced-grid, .mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) { .wrap { padding: 18px 13px 50px; } .card, .tab-card { border-radius: 12px; } .control-grid { grid-template-columns: 1fr; } .control-grid .wide { grid-column: auto; } .advanced-grid, .mini-grid { grid-template-columns: 1fr 1fr; } .tab-body { padding: 11px 9px; } .group-body { padding: 9px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7v5H4zM13 12h7v5h-7z"/><path d="M8 12v3h5M16 7v5h-3"/></svg></div>
+        SIMPLIS AGENT BRIDGE <span style="color:#6c8aa6">/</span> COMPONENT EDITOR
+      </div>
+      <a class="top-link" id="landing-link" href="/">← 返回组件列表</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="head-card">
+      <div>
+        <div class="eyebrow" id="eyebrow">Editing an existing component</div>
+        <h1 id="comp-name">正在载入…</h1>
+        <div class="paths">
+          <div><span class="label" id="comp-path-label">组件文件</span><code id="comp-path">—</code></div>
+          <div id="yaml-row"><span class="label" id="yaml-path-label">编辑清单</span><code id="yaml-path">—</code></div>
+        </div>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="reset-btn" title="丢弃未应用的 YAML 修改并从组件重新读取">↻ 从组件重置</button>
+        <button type="button" class="btn" id="sync-instances-btn" title="父原理图中已放置的该组件实例不会自动获得新增符号属性。点击把它们同步为当前符号定义（更新 SIMPLIS_TEMPLATE、可见/可选择属性和新增参数；保留实例自己的参数值）。">⇄ 同步父图实例</button>
+        <a class="btn" id="download-yaml" href="#" download>下载 YAML</a>
+        <button type="button" class="btn primary" id="preview-btn">预览并回写 →</button>
+      </div>
+    </section>
+
+    <div class="banner" id="banner" role="alert" hidden></div>
+
+    <section class="card bind-card" id="bind-bar" hidden>
+      <div class="bind-title">这份构建规格 YAML 还没有目标组件：绑定后即可预览并回写原件</div>
+      <p class="bind-text">绑定只会把 YAML 中的 <code>parameter_dialog</code>（参数默认值、标签、类型、单位、页签/分组/控件等）带入所选组件的外层符号；不会重建或修改引脚、几何、内部子电路、组件名，也不会写入规格里的 <code>description</code>。绑定后仍会先显示差异，需确认才会真正改组件。</p>
+      <div class="bind-target-line">
+        <label for="bind-target">目标 component（.sxcmp）</label>
+        <select id="bind-target" aria-label="选择目标组件"></select>
+        <button type="button" class="btn primary" id="bind-btn">绑定并生成可回写清单 →</button>
+      </div>
+      <div class="bind-hint" id="bind-hint">正在读取工作区组件列表…</div>
+    </section>
+
+    <div class="tabs-shell">
+      <div class="mode-buttons" role="tablist" aria-label="编辑方式">
+        <button type="button" class="mode-btn active" id="mode-layout" role="tab" aria-selected="true">布局设计 · 所见即所得</button>
+        <button type="button" class="mode-btn" id="mode-form" role="tab" aria-selected="false">参数表单</button>
+        <button type="button" class="mode-btn" id="mode-yaml" role="tab" aria-selected="false">YAML 源码</button>
+      </div>
+      <div class="save-status" id="save-status" aria-live="polite">正在载入…</div>
+    </div>
+
+    <section id="layout-view">
+      <div class="wys-intro">
+        <div>
+          <h2>参数对话框布局 · 所见即所得</h2>
+          <p>这里按 YAML 的实际 row / column / tab 坐标渲染对话框。直接拖动卡片和分组即可排版，不需要手填坐标；保存与回写仍走原来的 YAML 清单。</p>
+        </div>
+        <div class="wys-flow-chips">
+          <span>拖参数卡片 → 移动 / 交换格位</span>
+          <span>双击卡片或 ✎ → 修改参数</span>
+          <span>分组工具 ＋参数 → 新增参数</span>
+          <span>拖分组标题 ⠿ → 移动分组</span>
+          <span>−行 / +行 / −列 / +列 → 调整分组框</span>
+        </div>
+      </div>
+      <div id="layout-canvas"><div class="card muted">正在读取组件并准备布局视图…</div></div>
+      <details class="card wys-help">
+        <summary>布局操作说明 / 与 SIMPLIS 对话框的对应关系</summary>
+        <div class="wys-help-grid">
+          <div><b>页签 Tabs：</b>顶部页签对应 YAML 的 <code>TABS</code>。点击可切换预览的页签；<code>＋ 新页签</code> 新增一个页签及默认分组。</div>
+          <div><b>分组 Groups：</b>每个带标题的框对应 <code>GROUPS</code> 的 start_row/start_col/end_row/end_col。拖动 ⠿ 移动；用 −行/+行/−列/+列 调整框的大小；空白格就是可以为参数所用的相对格子。</div>
+          <div><b>参数控件：</b>卡片显示 label、default、单位和类型，对应 <code>LABELS</code> 与 <code>PARAMETERS</code>。拖动卡片到本分组的空位可移动，拖到已占用格可交换；拖到其他分组会换组。<b>双击卡片或点右上角 ✎</b> 在页面内修改 name、label、default、type、units、range、tooltip、flags 与符号显示，不需要切到参数表单。</div>
+          <div><b>新增参数：</b>点任意分组工具条里的 <b>＋参数</b>，在弹窗中填写定义后保存；会自动放入该分组的第一个空格，没有空格时在不与其他分组重叠的前提下自动扩展一行或一列。<b>保存：</b>每次改动都会自动保存 YAML 清单；点击顶部「预览并回写」核对差异后才会修改原件。</div>
+        </div>
+      </details>
+    </section>
+
+    <section id="form-view" hidden>
+      <div class="editor-layout" id="editor-layout">
+        <div id="form-canvas"><div class="card muted">正在读取组件并生成编辑清单…</div></div>
+        <aside class="side-card" id="side-card">
+          <h3>可编辑范围</h3>
+          <ul>
+            <li>参数默认值与显示标签</li>
+            <li>类型、单位、范围、提示</li>
+            <li>是否在符号上显示</li>
+            <li>页签、分组、参数的名称与布局</li>
+            <li>新增页签 / 分组 / 参数</li>
+            <li>组件描述与其他非结构属性</li>
+          </ul>
+          <h3>回写规则</h3>
+          <p>只修改外层符号中受影响的行。引脚、导线、内部子电路全部保持原样。</p>
+          <p>若参数仍被内部电路引用，改名或删除会被拒绝并给出名称；可以先改默认值、标签等。</p>
+          <p>回写前自动校验，并把原文件备份到可写数据目录的 <code>backups/</code>。</p>
+          <p>组件若正被 SIMetrix 打开（存在 <code>.lck</code>），回写会被阻止。请先关闭组件。</p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="yaml-view" hidden>
+      <div class="card">
+        <h2 class="section-title">YAML 源码</h2>
+        <p class="yaml-note">这里显示服务保存的完整编辑清单。可以直接改 YAML，再点击「校验并载入表单」；标签、分组、默认值、<code>editable.description</code>、<code>editable.symbol_properties</code> 等都可以在文本中修改。<code>source</code> 与 <code>read_only</code> 是校验元数据，不要改。表单状态会在自动保存后同步到这里。</p>
+        <div class="yaml-toolbar">
+          <button type="button" class="btn primary" id="yaml-load-btn">校验并载入表单</button>
+          <button type="button" class="btn" id="yaml-discard-btn">放弃源码修改</button>
+          <span class="muted" id="yaml-state"></span>
+        </div>
+        <textarea id="yaml-source" spellcheck="false" aria-label="YAML 编辑清单" autocomplete="off"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="preview-dialog" aria-labelledby="preview-title">
+    <div class="dialog-head">
+      <h2 id="preview-title">确认回写组件？</h2>
+      <div class="dialog-sub" id="preview-meta"></div>
+    </div>
+    <div class="dialog-body">
+      <h3>将发生的修改</h3>
+      <ul class="change-list" id="preview-changes"></ul>
+      <div id="preview-warning"></div>
+      <details class="diff-details">
+        <summary>查看受影响行的文本差异（unified diff）</summary>
+        <pre class="diff-pre" id="preview-diff"></pre>
+      </details>
+      <div class="error-inline" id="apply-error" hidden></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" id="preview-cancel">取消</button>
+      <button type="button" class="btn primary" id="confirm-apply">确认回写并备份</button>
+    </div>
+  </dialog>
+
+  <dialog id="param-dialog" aria-labelledby="param-dialog-title">
+    <div class="dialog-head">
+      <h2 id="param-dialog-title">编辑参数</h2>
+      <div class="dialog-sub" id="param-dialog-sub"></div>
+    </div>
+    <div class="dialog-body" style="max-height:60vh;padding-bottom:8px">
+      <div class="param-grid">
+        <label class="field"><span>参数名 <small>name</small></span><input class="mono" type="text" id="param-name" spellcheck="false" autocomplete="off"></label>
+        <label class="field"><span>显示标签 <small>label</small></span><input type="text" id="param-label" autocomplete="off"></label>
+        <label class="field"><span>默认值 <small>default</small></span><input class="mono" type="text" id="param-default" spellcheck="false" autocomplete="off"></label>
+        <label class="field"><span>类型 <small>type</small></span><select id="param-type"></select></label>
+        <label class="field"><span>单位 <small>units</small></span><input type="text" id="param-units" autocomplete="off"></label>
+        <label class="field"><span>取值范围 <small>range</small></span><input type="text" id="param-range" autocomplete="off"></label>
+        <label class="field wide"><span>提示文字 <small>tooltip</small></span><input type="text" id="param-tooltip" autocomplete="off"></label>
+        <label class="checkbox-field"><input type="checkbox" id="param-show"><span>在符号上显示默认值</span></label>
+      </div>
+      <details class="advanced">
+        <summary>高级：flags 与当前布局位置</summary>
+        <div class="param-grid" style="grid-template-columns:1fr 1fr;margin-top:10px">
+          <label class="field"><span>标志 <small>flags 0/1</small></span><input type="number" min="0" max="1" step="1" id="param-flags"></label>
+          <div class="param-pos" id="param-pos"></div>
+        </div>
+      </details>
+      <div class="error-inline" id="param-error" hidden></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" id="param-cancel">取消</button>
+      <button type="button" class="btn primary" id="param-save">保存参数</button>
+    </div>
+  </dialog>
+
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <div class="dialog-head">
+      <h2 id="action-title">确认操作</h2>
+    </div>
+    <div class="dialog-body" style="max-height:none;padding-bottom:17px">
+      <div id="action-message" style="font-size:13px;line-height:1.8;color:#334e68;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" id="action-cancel">取消</button>
+      <button type="button" class="btn danger" id="action-confirm">确认</button>
+    </div>
+  </dialog>
+
+  <script>
+  (function () {
+    "use strict";
+    const TOKEN = new URLSearchParams(location.search).get("token") || "";
+    const SID = decodeURIComponent((location.pathname.split("/").filter(Boolean)[1] || ""));
+    const TYPES = ["REAL", "INTEGER", "BOOL", "LIST", "STRING"];
+    const KIND_LABELS = {
+      description: "组件描述", dialog_definition: "对话框定义", dialog_definition_added: "新增定义",
+      parameter_default: "默认值", parameter_added: "新增参数", parameter_removed: "移除参数",
+      parameter_visibility: "显示选项", symbol_property: "符号属性",
+      globalvar_added: "新增 GLOBALVAR", globalvar_removed: "移除 GLOBALVAR"
+    };
+    const NUMBER_FIELDS = new Set(["flags", "row", "col", "start_row", "start_col", "end_row", "end_col", "add_vertical_lines", "column_spacing"]);
+    let S = null;
+    let dirty = false;
+    let seq = 0;
+    let lastError = null;
+    let savePromise = null;
+    let autosaveTimer = null;
+    let lastSavedSeq = -1;
+    let mode = "layout";
+    let rawDirty = false;
+    let previewState = null;
+    let busy = false;
+    let componentCatalog = null;
+    let bindTargetsLoading = false;
+    let binding = false;
+    let pendingActionConfirm = null;
+    let activeLayoutTab = 0;
+    let dragState = null;
+    let paramDraft = null;
+
+    const $ = id => document.getElementById(id);
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    }
+    function clone(value) { return JSON.parse(JSON.stringify(value)); }
+    function truncate(value, n) {
+      const s = String(value ?? "");
+      return s.length > n ? s.slice(0, n - 1) + "…" : s;
+    }
+    function errorText(err) {
+      let text = err && err.message ? err.message : String(err);
+      if (err && err.details && Array.isArray(err.details.issues)) text += "\n" + err.details.issues.join("\n");
+      return text;
+    }
+    function showBanner(text, kind) {
+      const el = $("banner");
+      if (!text) { el.hidden = true; el.textContent = ""; return; }
+      el.hidden = false; el.className = "banner " + (kind || "info"); el.textContent = text;
+    }
+    function askConfirm(title, message, confirmLabel, callback) {
+      $("action-title").textContent = title;
+      $("action-message").textContent = message;
+      $("action-confirm").textContent = confirmLabel || "确认";
+      pendingActionConfirm = callback;
+      $("action-dialog").showModal();
+    }
+    function setStatus(text, state) {
+      const el = $("save-status");
+      el.textContent = text; el.className = "save-status " + (state || "");
+    }
+    async function api(path, options) {
+      options = options || {};
+      const headers = Object.assign({"X-Editor-Token": TOKEN}, options.headers || {});
+      if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+      let res;
+      try { res = await fetch(path, Object.assign({}, options, {headers})); }
+      catch (err) { throw new Error("无法连接本地编辑服务：" + err.message); }
+      let data = null;
+      try { data = await res.json(); } catch (err) { /* non-JSON */ }
+      if (!res.ok || (data && data.ok === false)) {
+        const msg = data && data.error ? data.error : ("HTTP " + res.status);
+        const error = new Error(msg); error.code = data && data.code; error.details = data && data.details; error.status = res.status;
+        throw error;
+      }
+      if (data == null) throw new Error("服务返回了非 JSON 响应");
+      return data;
+    }
+    function dialogOf() {
+      const ed = S.manifest.editable;
+      if (!ed.parameter_dialog) ed.parameter_dialog = {descriptions: ["Edit Parameters", (S.manifest.read_only && S.manifest.read_only.module_name) || "Component"], tabs: []};
+      if (!Array.isArray(ed.parameter_dialog.tabs)) ed.parameter_dialog.tabs = [];
+      return ed.parameter_dialog;
+    }
+    function allControls() {
+      const d = S.manifest.editable.parameter_dialog;
+      if (!d) return [];
+      return d.tabs.flatMap(t => t.groups.flatMap(g => g.controls || []));
+    }
+    function updateHeader() {
+      const ro = S.manifest.read_only || {};
+      const origin = S.origin || "component";
+      const isBuilder = origin === "builder_yaml";
+      const isYaml = origin !== "component";
+      const d = S.manifest.editable.parameter_dialog;
+      const tabs = d && Array.isArray(d.tabs) ? d.tabs : [];
+      const groups = tabs.reduce((n, t) => n + ((t.groups || []).length), 0);
+      const params = tabs.reduce((n, t) => n + (t.groups || []).reduce((m, g) => m + (g.controls || []).length, 0), 0);
+      $("comp-name").textContent = ro.module_name || S.manifest.source.component.split("/").pop() || "未命名组件";
+      $("eyebrow").textContent = isBuilder ? "Editing a component-builder YAML" : (origin !== "component" ? "Editing a YAML manifest" : "Editing an existing component");
+      if (isYaml) {
+        $("comp-path-label").textContent = isBuilder ? "构建规格 YAML" : "编辑清单 YAML";
+        $("comp-path").textContent = S.yaml_path;
+        $("yaml-row").hidden = true;
+      } else {
+        $("comp-path-label").textContent = "组件文件";
+        $("comp-path").textContent = S.component_path;
+        $("yaml-row").hidden = false;
+        $("yaml-path-label").textContent = "编辑清单";
+        $("yaml-path").textContent = S.yaml_path;
+      }
+      $("reset-btn").textContent = isYaml ? "↻ 重新载入 YAML" : "↻ 从组件重置";
+      $("reset-btn").title = isYaml ? "重新读取磁盘上的 YAML，丢弃尚未自动保存的界面修改" : "丢弃未应用的 YAML 修改并从组件重新读取";
+      $("preview-btn").hidden = isBuilder;
+      $("editor-layout").classList.toggle("builder-mode", isBuilder);
+      $("bind-bar").hidden = !isBuilder;
+      if (isBuilder) ensureBindTargets();
+      $("chips").innerHTML =
+        (isBuilder ? '<span class="chip" style="color:#5142a8;background:#efedff;border-color:#d9d3ff">构建规格 YAML · 绑定目标组件后可回写</span>' : (origin !== "component" ? `<span class="chip" style="color:#075a69;background:#e6f4f6;border-color:#c8e5ea">${origin === "bound_yaml" ? "YAML 已绑定 · 可预览回写" : "YAML 来源 · 可预览回写"}</span>` : "")) +
+        `<span class="chip"><strong>${esc(ro.pin_count)}</strong> pins</span>` +
+        `<span class="chip"><strong>${params}</strong> parameters</span>` +
+        `<span class="chip"><strong>${tabs.length}</strong> tabs</span>` +
+        `<span class="chip"><strong>${groups}</strong> groups</span>` +
+        `<span class="chip">sha <strong>${esc(String(S.manifest.source.sha256 || "").slice(0, 8))}</strong></span>` +
+        (S.locked ? '<span class="chip warn">GUI 已打开 · 存在 .lck</span>' : "");
+      $("landing-link").href = "/?token=" + encodeURIComponent(TOKEN);
+      $("download-yaml").href = "/api/sessions/" + encodeURIComponent(SID) + "/yaml?token=" + encodeURIComponent(TOKEN);
+      const downloadName = isYaml
+        ? String(S.yaml_path).split(/[\\/]/).pop()
+        : (S.manifest.read_only && S.manifest.read_only.module_name ? S.manifest.read_only.module_name : "component") + ".edit.yaml";
+      $("download-yaml").setAttribute("download", downloadName);
+      document.title = (ro.module_name || "Component") + " · SIMPLIS Component Editor";
+    }
+    function controlHtml(c, ti, gi, ci) {
+      const typeOptions = TYPES.map(t => `<option value="${t}"${c.type === t ? " selected" : ""}>${t}</option>`).join("");
+      const num = v => Number.isInteger(v) ? String(v) : "";
+      return `<div class="control-card">
+        <div class="control-top">
+          <span class="control-number">${String(ci + 1).padStart(2, "0")}</span>
+          <code class="control-name-preview">${esc(c.name)}</code>
+          <span class="spacer"></span>
+          <button type="button" class="icon-btn danger" data-action="del-control" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" title="移除这个参数">✕ 移除</button>
+        </div>
+        <div class="control-grid">
+          <label class="field"><span>参数名 <small>name</small></span><input class="mono" type="text" spellcheck="false" autocomplete="off" data-scope="control" data-field="name" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.name)}"></label>
+          <label class="field"><span>显示标签 <small>label</small></span><input type="text" data-scope="control" data-field="label" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.label)}"></label>
+          <label class="field"><span>默认值 <small>default</small></span><input class="mono" type="text" spellcheck="false" autocomplete="off" data-scope="control" data-field="default" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.default)}"></label>
+          <label class="field"><span>类型 <small>type</small></span><select data-scope="control" data-field="type" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}">${typeOptions}</select></label>
+          <label class="field"><span>单位 <small>units</small></span><input type="text" data-scope="control" data-field="units" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.units || "")}"></label>
+        </div>
+        <details class="advanced">
+          <summary>高级：提示、范围、标志、位置与符号显示</summary>
+          <div class="advanced-grid">
+            <label class="field"><span>取值范围 <small>range</small></span><input type="text" data-scope="control" data-field="range" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.range || "")}"></label>
+            <label class="field"><span>提示文字 <small>tooltip</small></span><input type="text" data-scope="control" data-field="tooltip" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(c.tooltip || "")}"></label>
+            <label class="field"><span>标志 <small>flags 0/1</small></span><input type="number" min="0" max="1" step="1" data-scope="control" data-field="flags" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(num(c.flags))}"></label>
+            <label class="field"><span>行 <small>row</small></span><input type="number" min="0" step="1" data-scope="control" data-field="row" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(num(c.row))}"></label>
+            <label class="field"><span>列 <small>col</small></span><input type="number" min="0" step="1" data-scope="control" data-field="col" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" value="${esc(num(c.col))}"></label>
+          </div>
+          <label class="checkbox-field" style="margin-top:10px"><input type="checkbox" data-scope="control" data-field="show_on_symbol" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" ${c.show_on_symbol ? "checked" : ""}><span>在符号上显示默认值（show_on_symbol）</span></label>
+        </details>
+      </div>`;
+    }
+    function groupHtml(g, ti, gi) {
+      const bound = key => Number.isInteger(g[key]) ? String(g[key]) : "";
+      const controls = (g.controls || []).map((c, ci) => controlHtml(c, ti, gi, ci)).join("");
+      return `<article class="group-card">
+        <div class="group-head">
+          <span class="group-dot"></span>
+          <input class="group-title-input" type="text" data-scope="group" data-field="title" data-ti="${ti}" data-gi="${gi}" value="${esc(g.title || g.name || "")}" aria-label="分组标题">
+          <button type="button" class="btn small" data-action="add-control" data-ti="${ti}" data-gi="${gi}">+ 参数</button>
+          <button type="button" class="icon-btn danger" data-action="del-group" data-ti="${ti}" data-gi="${gi}">删除分组</button>
+        </div>
+        <div class="group-body">
+          ${controls || '<div class="muted" style="padding:4px 2px 10px">这个分组还没有参数，点击右上角「+ 参数」添加。</div>'}
+          <details class="advanced" style="margin-top:4px">
+            <summary>分组布局（行列相对分组框，起点为 0；留空表示自动布局）</summary>
+            <div class="mini-grid">
+              <label class="field"><span>起始行 start_row</span><input type="number" min="0" step="1" data-scope="group" data-field="start_row" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("start_row"))}" placeholder="auto"></label>
+              <label class="field"><span>起始列 start_col</span><input type="number" min="0" step="1" data-scope="group" data-field="start_col" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("start_col"))}" placeholder="auto"></label>
+              <label class="field"><span>结束行 end_row</span><input type="number" min="0" step="1" data-scope="group" data-field="end_row" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("end_row"))}" placeholder="auto"></label>
+              <label class="field"><span>结束列 end_col</span><input type="number" min="0" step="1" data-scope="group" data-field="end_col" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("end_col"))}" placeholder="auto"></label>
+              <label class="field"><span>竖向分隔线</span><input type="number" min="0" max="1" step="1" data-scope="group" data-field="add_vertical_lines" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("add_vertical_lines"))}" placeholder="0"></label>
+              <label class="field"><span>列间距</span><input type="number" min="0" step="1" data-scope="group" data-field="column_spacing" data-ti="${ti}" data-gi="${gi}" value="${esc(bound("column_spacing"))}" placeholder="0"></label>
+            </div>
+          </details>
+        </div>
+      </article>`;
+    }
+    function renderForm() {
+      const ed = S.manifest.editable;
+      const d = ed.parameter_dialog;
+      const tabs = d && Array.isArray(d.tabs) ? d.tabs : [];
+      const moduleName = (S.manifest.read_only && S.manifest.read_only.module_name) || "";
+      const desc = d && Array.isArray(d.descriptions) ? d.descriptions : [null, null];
+      const isBuilder = S.origin === "builder_yaml";
+      let html = `<section class="card">
+        <h2 class="section-title">组件与对话框说明</h2>
+        <p class="section-sub">${isBuilder ? "这里是构建规格 YAML 的 description；表单保存会写回这份 YAML（不会直接改组件）。" : "这些是外层符号的描述属性；空着的对话框说明使用 SIMPLIS 默认值。"}</p>
+        <div class="control-grid" style="grid-template-columns:1.15fr 1fr 1.15fr">
+          <label class="field"><span>${isBuilder ? "规格描述 <small>spec.description</small>" : "组件描述 <small>Attributes description</small>"}</span><input type="text" data-scope="description" data-field="description" value="${esc(ed.description || "")}"></label>
+          <label class="field"><span>对话框说明 <small>descriptions[0]</small></span><input type="text" data-scope="dialog-description" data-index="0" value="${esc(desc[0] == null ? "" : desc[0])}" placeholder="Edit Parameters"></label>
+          <label class="field"><span>对话框标题 <small>descriptions[1]</small></span><input type="text" data-scope="dialog-description" data-index="1" value="${esc(desc[1] == null ? "" : desc[1])}" placeholder="${esc(moduleName)}"></label>
+        </div>
+      </section>`;
+
+      if (tabs.length === 0) {
+        html += `<section class="card empty-dialog"><h3>${isBuilder ? "这份 YAML 目前没有参数对话框" : "这个组件目前没有参数对话框"}</h3><p>可以直接为它添加一份标准的多属性参数编辑对话框。先添加一个页签，再配置分组和参数。</p><button type="button" class="btn primary" data-action="add-tab">+ 添加第一个页签</button></section>`;
+      } else {
+        tabs.forEach((tab, ti) => {
+          const groups = (tab.groups || []).map((g, gi) => groupHtml(g, ti, gi)).join("");
+          html += `<section class="tab-card">
+            <div class="tab-band">
+              <span class="band-label">TAB ${String(ti + 1).padStart(2, "0")}</span>
+              <input class="tab-name-input" type="text" data-scope="tab" data-field="name" data-ti="${ti}" value="${esc(tab.name || "")}" aria-label="页签名称">
+              <button type="button" class="icon-btn danger" data-action="del-tab" data-ti="${ti}">删除页签</button>
+            </div>
+            <div class="tab-body">
+              ${groups || '<div class="muted" style="padding:5px 2px 11px">这个页签还没有分组。</div>'}
+              <button type="button" class="dashed-btn" data-action="add-group" data-ti="${ti}">+ 在此页签添加分组</button>
+            </div>
+          </section>`;
+        });
+        html += `<div class="add-tab-wrap"><button type="button" class="dashed-btn" data-action="add-tab">+ 添加新页签</button></div>`;
+      }
+
+      const sym = ed.symbol_properties || {};
+      const symKeys = Object.keys(sym);
+      if (symKeys.length) {
+        html += `<details class="card symbol-props"><summary>其他符号属性（高级） · ${symKeys.length} 项</summary>
+          <p class="section-sub" style="margin-top:12px">这些是非结构、非对话框控件的普通符号属性。只允许修改现有项的原值；新增或删除任意符号属性暂不支持。</p>
+          <div class="symbol-grid">${symKeys.map(k => `<span class="symbol-key">${esc(k)}</span><input type="text" data-scope="symbol_property" data-name="${esc(k)}" value="${esc(sym[k])}" spellcheck="false">`).join("")}</div>
+        </details>`;
+      }
+      $("form-canvas").innerHTML = html;
+    }
+    function syncYamlText() {
+      if (!S) return;
+      if (!rawDirty) $("yaml-source").value = S.yaml_text;
+    }
+    function renderAll() {
+      updateHeader();
+      renderForm();
+      renderLayout();
+      syncYamlText();
+      if (mode === "yaml") $("yaml-source").value = S.yaml_text;
+    }
+
+    const WYS_CELL_W = 330;
+    const WYS_CELL_H = 88;
+
+    /**
+     * Make the tab-grid layout explicit so it can be rendered and dragged.
+     * This mirrors component_gen.py: groups without explicit bounds are stacked
+     * top-to-bottom with one blank gap row; controls without complete row/col
+     * are placed sequentially (control index, 0).
+     */
+    function normalizeVisualLayout() {
+      const d = S && S.manifest && S.manifest.editable && S.manifest.editable.parameter_dialog;
+      if (!d || !Array.isArray(d.tabs)) return false;
+      let changed = false;
+      d.tabs.forEach(tab => {
+        if (!Array.isArray(tab.groups)) { tab.groups = []; changed = true; }
+        let nextRow = 0;
+        tab.groups.forEach(group => {
+          if (!Array.isArray(group.controls)) { group.controls = []; changed = true; }
+          const controls = group.controls;
+          const allPositions = controls.length > 0 && controls.every(c => Number.isInteger(c.row) && Number.isInteger(c.col));
+          if (!allPositions) {
+            controls.forEach((c, index) => {
+              if (c.row !== index || c.col !== 0) { c.row = index; c.col = 0; changed = true; }
+            });
+          }
+          const keys = ["start_row", "start_col", "end_row", "end_col"];
+          const hasBounds = keys.every(k => Number.isInteger(group[k]));
+          const maxRow = controls.reduce((m, c) => Math.max(m, Number.isInteger(c.row) ? c.row : 0), 0);
+          const maxCol = controls.reduce((m, c) => Math.max(m, Number.isInteger(c.col) ? c.col : 0), 0);
+          if (!hasBounds) {
+            group.start_row = nextRow;
+            group.start_col = 0;
+            group.end_row = nextRow + maxRow;
+            group.end_col = maxCol;
+            changed = true;
+            nextRow = group.end_row + 1;
+          } else {
+            if (group.start_row < 0) { group.start_row = 0; changed = true; }
+            if (group.start_col < 0) { group.start_col = 0; changed = true; }
+            if (group.end_row < group.start_row) { group.end_row = group.start_row; changed = true; }
+            if (group.end_col < group.start_col) { group.end_col = group.start_col; changed = true; }
+            const needRow = group.start_row + maxRow;
+            const needCol = group.start_col + maxCol;
+            if (needRow > group.end_row) { group.end_row = needRow; changed = true; }
+            if (needCol > group.end_col) { group.end_col = needCol; changed = true; }
+            nextRow = Math.max(nextRow, group.end_row + 1);
+          }
+        });
+      });
+      return changed;
+    }
+
+    function wysControlHtml(c, ti, gi, ci) {
+      const units = c.units || "";
+      const value = c.default == null ? "" : String(c.default);
+      const hiddenOnSymbol = c.show_on_symbol === false;
+      return `<div class="wys-control${hiddenOnSymbol ? " symbol-hidden" : ""}" draggable="true" data-wys-control data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" title="拖动到格子中移动；同组已占用格可交换；双击编辑参数。">
+        <div class="wys-control-label">${esc(c.label || c.name || "")}${hiddenOnSymbol ? '<span class="wys-symbol-hidden" title="show_on_symbol = false：此参数默认值不显示在符号上（对话框中仍可见）">符号隐藏</span>' : ""}</div>
+        <div class="wys-control-field"><span class="wys-control-value">${esc(value)}</span>${units ? `<span class="wys-control-unit">${esc(units)}</span>` : ""}<span class="wys-control-type">${esc(c.type || "")}</span></div>
+        <button type="button" class="wys-card-edit" data-wys-edit data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" title="编辑此参数">✎</button>
+        <button type="button" class="wys-card-remove" data-action="del-control" data-ti="${ti}" data-gi="${gi}" data-ci="${ci}" title="移除参数">✕</button>
+        <span class="wys-drag-grip">⠿</span>
+      </div>`;
+    }
+
+    function renderLayout() {
+      if (!S) return;
+      const canvas = $("layout-canvas");
+      const d = S.manifest.editable.parameter_dialog;
+      if (normalizeVisualLayout()) {
+        // Materialised coordinates are real manifest changes; autosave them.
+        markChanged();
+      }
+      if (!d || !Array.isArray(d.tabs) || d.tabs.length === 0) {
+        canvas.innerHTML = `<div class="wys-shell"><div class="wys-body"><div class="wys-empty"><div class="wys-empty-icon">▦</div><h3>还没有参数对话框页签</h3><p>先添加一个页签；它默认带一个分组和一个参数卡片，之后可直接拖动排版。</p><button type="button" class="btn primary" data-action="add-tab">＋ 添加第一个页签</button></div></div></div>`;
+        return;
+      }
+      const tabs = d.tabs;
+      if (activeLayoutTab >= tabs.length) activeLayoutTab = tabs.length - 1;
+      if (activeLayoutTab < 0) activeLayoutTab = 0;
+      const tab = tabs[activeLayoutTab];
+      const groups = Array.isArray(tab.groups) ? tab.groups : [];
+      let cols = 1, rows = 1, totalControls = 0;
+      groups.forEach(g => {
+        rows = Math.max(rows, (Number.isInteger(g.end_row) ? g.end_row : 0) + 1);
+        cols = Math.max(cols, (Number.isInteger(g.end_col) ? g.end_col : 0) + 1);
+        totalControls += (g.controls || []).length;
+      });
+      // One spare blank row and column makes room for moving groups by dragging.
+      const displayCols = cols + 1, displayRows = rows + 1;
+
+      let html = `<div class="wys-shell"><div class="wys-tabbar" role="tablist" aria-label="参数对话框页签">`;
+      tabs.forEach((t, i) => {
+        html += `<button type="button" class="wys-tab-btn${i === activeLayoutTab ? " active" : ""}" data-wys-tab="${i}" role="tab" aria-selected="${i === activeLayoutTab}">${esc(t.name || "未命名页签")}</button>`;
+      });
+      html += `<button type="button" class="wys-tab-add" data-action="add-tab" title="添加新页签">＋ 新页签</button></div>`;
+      html += `<div class="wys-body"><div class="wys-toolbar"><div><span class="wys-kicker">当前页签</span><strong>${esc(tab.name || "未命名页签")}</strong><span class="wys-stats">${groups.length} 个分组 · ${totalControls} 个参数 · 网格 ${displayRows} 行 × ${displayCols} 列（含空白可用行/列）</span></div><div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn small" data-action="add-group" data-ti="${activeLayoutTab}">＋ 新分组</button>${tabs.length > 1 ? `<button type="button" class="btn small ghost-danger" data-action="del-tab" data-ti="${activeLayoutTab}">删除当前页签</button>` : ""}</div></div>`;
+
+      if (groups.length === 0) {
+        html += `<div class="wys-empty"><div class="wys-empty-icon">▦</div><h3>这个页签还没有分组</h3><p>添加一个分组；之后可以把参数卡片拖进它的任意格子，或调整分组框大小。</p><button type="button" class="btn primary" data-action="add-group" data-ti="${activeLayoutTab}">＋ 添加分组</button></div>`;
+      } else {
+        html += `<div class="wys-scroll"><div class="wys-grid" data-wys-grid style="--wys-cols:${displayCols};grid-template-rows:repeat(${displayRows},var(--cell-h))">`;
+        groups.forEach((group, gi) => {
+          const startRow = group.start_row, startCol = group.start_col;
+          const height = Math.max(1, group.end_row - startRow + 1);
+          const width = Math.max(1, group.end_col - startCol + 1);
+          const byCell = new Map();
+          (group.controls || []).forEach((c, ci) => {
+            byCell.set((Number.isInteger(c.row) ? c.row : 0) + "," + (Number.isInteger(c.col) ? c.col : 0), {c, ci});
+          });
+          html += `<div class="wys-group" data-wys-group data-gi="${gi}" style="grid-row:${startRow + 1} / span ${height};grid-column:${startCol + 1} / span ${width}"><div class="wys-group-box">
+            <div class="wys-group-legend"><span class="wys-group-handle" draggable="true" title="拖动分组以移动位置">⠿</span><span class="wys-group-name">${esc(group.title || group.name || "未命名分组")}</span></div>
+            <div class="wys-group-tools" title="调整分组框大小">
+              <button type="button" class="wys-tool-btn" data-wys-add-param data-ti="${activeLayoutTab}" data-gi="${gi}" title="向此分组新增参数">＋参数</button>
+              <button type="button" class="wys-tool-btn" data-wys-resize="row-" data-ti="${activeLayoutTab}" data-gi="${gi}" title="减少一行（仅空行可删）">−行</button>
+              <button type="button" class="wys-tool-btn" data-wys-resize="row+" data-ti="${activeLayoutTab}" data-gi="${gi}" title="增加一行">+行</button>
+              <button type="button" class="wys-tool-btn" data-wys-resize="col-" data-ti="${activeLayoutTab}" data-gi="${gi}" title="减少一列（仅空列可删）">−列</button>
+              <button type="button" class="wys-tool-btn" data-wys-resize="col+" data-ti="${activeLayoutTab}" data-gi="${gi}" title="增加一列">+列</button>
+              <button type="button" class="wys-tool-btn danger" data-action="del-group" data-ti="${activeLayoutTab}" data-gi="${gi}" title="删除分组">✕</button>
+            </div>
+            <div class="wys-group-grid" style="--gcols:${width};--grows:${height}">`;
+          for (let rr = 0; rr < height; rr += 1) {
+            for (let cc = 0; cc < width; cc += 1) {
+              const cell = byCell.get(rr + "," + cc);
+              html += `<div class="wys-slot${cell ? " has-control" : " empty"}" data-wys-slot data-ti="${activeLayoutTab}" data-gi="${gi}" data-row="${rr}" data-col="${cc}">`;
+              html += cell ? wysControlHtml(cell.c, activeLayoutTab, gi, cell.ci) : '<span class="wys-slot-hint">拖到此处</span>';
+              html += `</div>`;
+            }
+          }
+          html += `</div></div></div>`;
+        });
+        html += `</div></div>`;
+      }
+      html += `<div class="wys-bottom-line"><span class="wys-dot"></span>当前显示的是 YAML 中的实际标签、默认值、单位与类型。布局改动会自动保存 YAML 清单；点击上方「预览并回写」确认后才会修改原件。</div></div></div>`;
+      canvas.innerHTML = html;
+    }
+
+    function clearWysDropMarks() {
+      document.querySelectorAll(".wys-slot.drop-ok, .wys-slot.drop-bad").forEach(el => el.classList.remove("drop-ok", "drop-bad"));
+      document.querySelectorAll(".wys-grid.wys-grid-drop-active").forEach(el => el.classList.remove("wys-grid-drop-active"));
+    }
+
+    function groupOverlaps(tab, ignoreGi, r0, c0, r1, c1) {
+      return (tab.groups || []).some((h, j) => j !== ignoreGi
+        && Number.isInteger(h.start_row) && Number.isInteger(h.start_col)
+        && Number.isInteger(h.end_row) && Number.isInteger(h.end_col)
+        && r0 <= h.end_row && r1 >= h.start_row && c0 <= h.end_col && c1 >= h.start_col);
+    }
+
+    function resizeWysGroup(ti, gi, direction) {
+      const tab = S.manifest.editable.parameter_dialog.tabs[ti];
+      const g = tab && tab.groups[gi];
+      if (!g) return;
+      let r0 = g.start_row, c0 = g.start_col, r1 = g.end_row, c1 = g.end_col;
+      const height = r1 - r0 + 1, width = c1 - c0 + 1;
+      if (direction === "row+") r1 += 1;
+      else if (direction === "col+") c1 += 1;
+      else if (direction === "row-") {
+        if (height <= 1) { showBanner("分组至少需要保留一行。", "info"); return; }
+        r1 -= 1;
+        if ((g.controls || []).some(c => (Number.isInteger(c.row) ? c.row : 0) > r1 - r0)) {
+          showBanner("有参数占用最后一行，不能减少这一行。先把该参数拖到别的格子。", "error"); return;
+        }
+      } else if (direction === "col-") {
+        if (width <= 1) { showBanner("分组至少需要保留一列。", "info"); return; }
+        c1 -= 1;
+        if ((g.controls || []).some(c => (Number.isInteger(c.col) ? c.col : 0) > c1 - c0)) {
+          showBanner("有参数占用最后一列，不能减少这一列。先把该参数拖到别的格子。", "error"); return;
+        }
+      } else return;
+      if (groupOverlaps(tab, gi, r0, c0, r1, c1)) {
+        showBanner("调整分组大小后会和同页签的其他分组重叠，请先移动分组或调整顺序。", "error");
+        return;
+      }
+      g.end_row = r1; g.end_col = c1;
+      markChanged(); updateHeader(); renderForm(); renderLayout();
+    }
+
+    function handleLayoutClick(ev) {
+      const tabButton = ev.target.closest("[data-wys-tab]");
+      if (tabButton) {
+        activeLayoutTab = Number(tabButton.dataset.wysTab);
+        renderLayout();
+        return;
+      }
+      const editButton = ev.target.closest("[data-wys-edit]");
+      if (editButton) {
+        ev.preventDefault();
+        openParamEditor(Number(editButton.dataset.ti), Number(editButton.dataset.gi), Number(editButton.dataset.ci));
+        return;
+      }
+      const addParamButton = ev.target.closest("[data-wys-add-param]");
+      if (addParamButton) {
+        ev.preventDefault();
+        openParamEditor(Number(addParamButton.dataset.ti), Number(addParamButton.dataset.gi), null);
+        return;
+      }
+      const resizeButton = ev.target.closest("[data-wys-resize]");
+      if (resizeButton) {
+        ev.preventDefault();
+        resizeWysGroup(Number(resizeButton.dataset.ti), Number(resizeButton.dataset.gi), resizeButton.dataset.wysResize);
+      }
+    }
+
+    function setParamError(message) {
+      const el = $("param-error");
+      if (!message) { el.hidden = true; el.textContent = ""; return; }
+      el.hidden = false; el.textContent = message;
+    }
+
+    function openParamEditor(ti, gi, ci) {
+      const d = dialogOf();
+      const tab = d.tabs[ti];
+      const group = tab && (tab.groups || [])[gi];
+      if (!tab || !group) return;
+      const isNew = ci === null || ci === undefined || Number.isNaN(ci);
+      const c = isNew ? newControl(group) : group.controls[ci];
+      if (!c) return;
+      paramDraft = {ti: Number(ti), gi: Number(gi), ci: isNew ? null : Number(ci), isNew, originalType: c.type, lastType: c.type};
+      $("param-dialog-title").textContent = isNew ? "新增参数" : "编辑参数「" + (c.name || "") + "」";
+      $("param-dialog-sub").textContent = "页签「" + (tab.name || "未命名页签") + "」 › 分组「" + (group.title || group.name || "未命名分组") + "」";
+      $("param-type").innerHTML = TYPES.map(t => `<option value="${t}">${t}</option>`).join("");
+      $("param-name").value = c.name || "";
+      $("param-label").value = c.label || "";
+      $("param-default").value = c.default == null ? "" : String(c.default);
+      $("param-type").value = TYPES.includes(c.type) ? c.type : "REAL";
+      $("param-units").value = c.units || "";
+      $("param-range").value = c.range || "";
+      $("param-tooltip").value = c.tooltip || "";
+      $("param-show").checked = c.show_on_symbol !== false;
+      $("param-flags").value = Number.isInteger(c.flags) ? String(c.flags) : "";
+      $("param-pos").textContent = isNew
+        ? "保存后自动放入此分组的第一个空格；若没有空格，会在不与别的分组重叠时自动扩展一行或一列。"
+        : "当前位置：row " + c.row + " / col " + c.col + "（相对分组框）。拖动卡片可改位置。";
+      $("param-save").textContent = isNew ? "添加参数" : "保存参数";
+      setParamError("");
+      $("param-dialog").showModal();
+      $("param-name").focus();
+      $("param-name").select();
+    }
+
+    function handleParamTypeChange() {
+      if (!paramDraft) return;
+      const oldType = paramDraft.lastType || paramDraft.originalType;
+      const oldDefaultFlag = (oldType === "REAL" || oldType === "INTEGER") ? "1" : "0";
+      const newType = $("param-type").value;
+      if ($("param-flags").value === oldDefaultFlag) {
+        $("param-flags").value = (newType === "REAL" || newType === "INTEGER") ? "1" : "0";
+      }
+      paramDraft.lastType = newType;
+    }
+
+    function saveParamEditor() {
+      if (!paramDraft || !S) return;
+      const draft = paramDraft;
+      const d = dialogOf();
+      const tab = d.tabs[draft.ti];
+      const group = tab && (tab.groups || [])[draft.gi];
+      if (!tab || !group) { setParamError("目标分组已不存在。"); return; }
+      const name = $("param-name").value.trim();
+      const label = $("param-label").value.trim();
+      const defaultValue = $("param-default").value.trim();
+      const type = $("param-type").value;
+      const units = $("param-units").value.trim();
+      const range = $("param-range").value.trim();
+      const tooltip = $("param-tooltip").value.trim();
+      const showOnSymbol = $("param-show").checked;
+      const flagsRaw = $("param-flags").value.trim();
+      const errors = [];
+      const current = draft.isNew ? null : group.controls[draft.ci];
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) errors.push("参数名必须以字母或下划线开头，只能包含字母、数字、下划线。");
+      if (!TYPES.includes(type)) errors.push("不支持的参数类型。");
+      if (!defaultValue) errors.push("默认值不能为空。");
+      else if (/\s/.test(defaultValue)) errors.push("默认值不能包含空白字符。");
+      else if (defaultValue.includes('"')) errors.push("默认值不能包含双引号。");
+      if (type === "BOOL" && !/^(1|0|true|false|yes|no|on|off|y|n)$/i.test(defaultValue)) errors.push("BOOL 的默认值必须是 1/0（也可输入 true/false 等）。");
+      if (flagsRaw !== "" && flagsRaw !== "0" && flagsRaw !== "1") errors.push("flags 只能是 0 或 1。");
+      if (allControls().some(c => c.name === name && c !== current)) errors.push("已存在同名参数：" + name);
+      if (errors.length) { setParamError(errors.join("\n")); return; }
+
+      const flags = flagsRaw === "" ? undefined : Number(flagsRaw);
+      if (draft.isNew) {
+        let position = null;
+        const height = Math.max(1, group.end_row - group.start_row + 1);
+        const width = Math.max(1, group.end_col - group.start_col + 1);
+        const occupied = new Set((group.controls || []).map(c => (Number.isInteger(c.row) ? c.row : 0) + "," + (Number.isInteger(c.col) ? c.col : 0)));
+        for (let rr = 0; rr < height && !position; rr += 1) {
+          for (let cc = 0; cc < width; cc += 1) {
+            if (!occupied.has(rr + "," + cc)) { position = {row: rr, col: cc}; break; }
+          }
+        }
+        if (!position) {
+          if (!groupOverlaps(tab, draft.gi, group.start_row, group.start_col, group.end_row + 1, group.end_col)) {
+            group.end_row += 1;
+            position = {row: group.end_row - group.start_row, col: 0};
+          } else if (!groupOverlaps(tab, draft.gi, group.start_row, group.start_col, group.end_row, group.end_col + 1)) {
+            group.end_col += 1;
+            position = {row: 0, col: group.end_col - group.start_col};
+          } else {
+            setParamError("这个分组没有空位，且自动扩展一行或一列会与其他分组重叠。请先移动分组、调整分组大小，或删除其他参数。");
+            return;
+          }
+        }
+        const c = newControl(group);
+        c.name = name; c.label = label; c.default = defaultValue; c.type = type;
+        c.units = units; c.range = range; c.tooltip = tooltip; c.show_on_symbol = showOnSymbol;
+        if (flags === undefined) delete c.flags; else c.flags = flags;
+        c.row = position.row; c.col = position.col;
+        group.controls.push(c);
+      } else {
+        const c = group.controls[draft.ci];
+        if (!c) { setParamError("目标参数已不存在。"); return; }
+        c.name = name; c.label = label; c.default = defaultValue; c.type = type;
+        c.units = units; c.range = range; c.tooltip = tooltip; c.show_on_symbol = showOnSymbol;
+        if (flags === undefined) delete c.flags; else c.flags = flags;
+      }
+      $("param-dialog").close();
+      paramDraft = null;
+      markChanged();
+      updateHeader();
+      renderForm();
+      renderLayout();
+    }
+
+    function handleLayoutDragStart(ev) {
+      const groupHandle = ev.target.closest(".wys-group-handle");
+      if (groupHandle) {
+        const groupEl = groupHandle.closest(".wys-group");
+        dragState = {type: "group", ti: activeLayoutTab, gi: Number(groupEl.dataset.gi)};
+        groupEl.classList.add("dragging");
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", "group"); }
+        return;
+      }
+      const controlEl = ev.target.closest(".wys-control");
+      if (controlEl) {
+        dragState = {type: "control", ti: activeLayoutTab, gi: Number(controlEl.dataset.gi), ci: Number(controlEl.dataset.ci)};
+        controlEl.classList.add("dragging");
+        document.body.classList.add("wys-dragging-control");
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", "control"); }
+      }
+    }
+
+    function clearLayoutDrag() {
+      dragState = null;
+      document.body.classList.remove("wys-dragging-control");
+      document.querySelectorAll(".wys-control.dragging, .wys-group.dragging").forEach(el => el.classList.remove("dragging"));
+      clearWysDropMarks();
+    }
+
+    function handleLayoutDragOver(ev) {
+      if (!dragState) return;
+      if (dragState.type === "control") {
+        const slot = ev.target.closest(".wys-slot");
+        if (!slot) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+        document.querySelectorAll(".wys-slot.drop-ok, .wys-slot.drop-bad").forEach(el => el.classList.remove("drop-ok", "drop-bad"));
+        slot.classList.add("drop-ok");
+      } else if (dragState.type === "group") {
+        const grid = ev.target.closest(".wys-grid");
+        if (!grid) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+        document.querySelectorAll(".wys-grid.wys-grid-drop-active").forEach(el => el.classList.remove("wys-grid-drop-active"));
+        grid.classList.add("wys-grid-drop-active");
+      }
+    }
+
+    function handleLayoutDrop(ev) {
+      if (!dragState) return;
+      const ds = dragState;
+      const tab = S.manifest.editable.parameter_dialog.tabs[ds.ti];
+      if (!tab) { clearLayoutDrag(); return; }
+      if (ds.type === "control") {
+        const slot = ev.target.closest(".wys-slot");
+        if (!slot) { clearLayoutDrag(); return; }
+        ev.preventDefault();
+        const targetGroupIndex = Number(slot.dataset.gi);
+        const targetRow = Number(slot.dataset.row), targetCol = Number(slot.dataset.col);
+        const targetGroup = tab.groups[targetGroupIndex];
+        if (!targetGroup) { clearLayoutDrag(); return; }
+        if (!Array.isArray(targetGroup.controls)) targetGroup.controls = [];
+        const occupant = targetGroup.controls.find(c => c.row === targetRow && c.col === targetCol);
+        if (ds.gi === targetGroupIndex) {
+          const source = tab.groups[ds.gi].controls[ds.ci];
+          if (!source || occupant === source) { clearLayoutDrag(); return; }
+          if (occupant) {
+            const oldRow = source.row, oldCol = source.col;
+            occupant.row = oldRow; occupant.col = oldCol;
+            source.row = targetRow; source.col = targetCol;
+          } else {
+            source.row = targetRow; source.col = targetCol;
+          }
+          clearLayoutDrag(); markChanged(); updateHeader(); renderForm(); renderLayout();
+        } else {
+          if (occupant) { clearLayoutDrag(); showBanner("目标分组的那一格已经有参数了，不能把当前卡片放进去。请选择空位或先交换/移除原参数。", "error"); return; }
+          const sourceGroup = tab.groups[ds.gi];
+          const source = sourceGroup && sourceGroup.controls[ds.ci];
+          if (!source) { clearLayoutDrag(); return; }
+          sourceGroup.controls.splice(ds.ci, 1);
+          source.row = targetRow; source.col = targetCol;
+          targetGroup.controls.push(source);
+          clearLayoutDrag(); markChanged(); updateHeader(); renderForm(); renderLayout();
+        }
+        return;
+      }
+      if (ds.type === "group") {
+        const grid = ev.target.closest(".wys-grid");
+        const g = tab.groups[ds.gi];
+        if (!grid || !g) { clearLayoutDrag(); return; }
+        ev.preventDefault();
+        const rect = grid.getBoundingClientRect();
+        const targetRow = Math.floor((ev.clientY - rect.top - 6) / WYS_CELL_H);
+        const targetCol = Math.floor((ev.clientX - rect.left - 6) / WYS_CELL_W);
+        const height = g.end_row - g.start_row + 1, width = g.end_col - g.start_col + 1;
+        const r0 = Math.max(0, targetRow), c0 = Math.max(0, targetCol);
+        const r1 = r0 + height - 1, c1 = c0 + width - 1;
+        if (groupOverlaps(tab, ds.gi, r0, c0, r1, c1)) {
+          clearLayoutDrag();
+          showBanner("不能移到这里：会和该页签的其他分组重叠。请拖到空白格。", "error");
+          return;
+        }
+        const moved = g.start_row !== r0 || g.start_col !== c0;
+        g.start_row = r0; g.start_col = c0; g.end_row = r1; g.end_col = c1;
+        clearLayoutDrag();
+        if (moved) { markChanged(); updateHeader(); renderForm(); renderLayout(); }
+        return;
+      }
+      clearLayoutDrag();
+    }
+
+    function markChanged() {
+      dirty = true; seq += 1; lastError = null;
+      if ($("banner").classList.contains("error")) showBanner("");
+      setStatus("有未保存的修改…", "dirty");
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => { saveNow(); }, 520);
+    }
+    function scheduleSave(delay) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => { saveNow(); }, delay || 300);
+    }
+    async function saveNow() {
+      clearTimeout(autosaveTimer); autosaveTimer = null;
+      if (savePromise) return savePromise;
+      if (!dirty) return !lastError;
+      const mySeq = seq;
+      const snapshot = clone(S.manifest);
+      setStatus("正在保存 YAML…", "saving");
+      savePromise = (async () => {
+        try {
+          const res = await api("/api/sessions/" + encodeURIComponent(SID) + "/manifest", {method: "PUT", body: JSON.stringify({manifest: snapshot})});
+          if (seq === mySeq) {
+            S = res.session;
+            dirty = false; lastError = null; lastSavedSeq = mySeq;
+            updateHeader();
+            syncYamlText();
+            setStatus("YAML 已自动保存（" + new Date().toLocaleTimeString("zh-CN", {hour12: false}) + "）", "ok");
+          } else {
+            // Keep the newer local manifest; the server has only the older snapshot.
+            S.yaml_text = res.session.yaml_text;
+            setStatus("有新的改动等待保存…", "dirty");
+          }
+          return true;
+        } catch (err) {
+          lastError = err; dirty = true;
+          setStatus("保存失败：" + errorText(err), "error");
+          showBanner("YAML 保存未通过校验：\n" + errorText(err), "error");
+          return false;
+        } finally {
+          savePromise = null;
+          if (dirty && seq !== mySeq && !lastError) scheduleSave(260);
+        }
+      })();
+      return savePromise;
+    }
+    async function flushSave() {
+      clearTimeout(autosaveTimer); autosaveTimer = null;
+      let guard = 0;
+      while (dirty && guard++ < 8) {
+        const ok = await saveNow();
+        if (!ok) return false;
+        if (seq === lastSavedSeq) break;
+      }
+      return !dirty && !lastError;
+    }
+
+    function uniqueControlName(prefix) {
+      const used = new Set(allControls().map(c => String(c.name || "")));
+      if (!used.has(prefix)) return prefix;
+      for (let i = 2; i < 10000; i++) if (!used.has(prefix + "_" + i)) return prefix + "_" + i;
+      return prefix + "_" + Date.now();
+    }
+    function newControl(group) {
+      const rows = (group.controls || []).map(c => Number.isInteger(c.row) ? c.row : -1);
+      return {name: uniqueControlName("NEW_PARAM"), label: "New parameter", default: "1", type: "REAL", units: "", range: "", flags: 1, tooltip: "", show_on_symbol: true, row: Math.max(-1, ...rows) + 1, col: 0};
+    }
+    function uniqueGroupTitle(tab) {
+      const used = new Set((tab.groups || []).map(g => g.title || g.name || ""));
+      let i = 1, name = "New Group";
+      while (used.has(name)) { i += 1; name = "New Group " + i; }
+      return name;
+    }
+    function uniqueTabName(d) {
+      const used = new Set((d.tabs || []).map(t => t.name || ""));
+      let i = 1, name = "New Tab";
+      while (used.has(name)) { i += 1; name = "New Tab " + i; }
+      return name;
+    }
+    function ensureDescriptions(d) {
+      if (!Array.isArray(d.descriptions)) d.descriptions = ["Edit Parameters", (S.manifest.read_only && S.manifest.read_only.module_name) || "Component"];
+      if (d.descriptions.length < 2) d.descriptions = [d.descriptions[0] || "", d.descriptions[1] || ""];
+      return d.descriptions;
+    }
+
+    function onFieldInput(ev) {
+      const el = ev.target;
+      if (!el || !el.dataset || !el.dataset.scope) return;
+      const scope = el.dataset.scope;
+      const field = el.dataset.field || "";
+      const ed = S.manifest.editable;
+      try {
+        if (scope === "description") {
+          ed.description = el.value;
+        } else if (scope === "dialog-description") {
+          const d = dialogOf(); const arr = ensureDescriptions(d);
+          arr[Number(el.dataset.index)] = el.value;
+          d.descriptions = (arr[0] || arr[1]) ? [arr[0] || "", arr[1] || ""] : null;
+        } else if (scope === "tab") {
+          const tab = S.manifest.editable.parameter_dialog.tabs[Number(el.dataset.ti)];
+          tab.name = el.value;
+        } else if (scope === "group") {
+          const g = S.manifest.editable.parameter_dialog.tabs[Number(el.dataset.ti)].groups[Number(el.dataset.gi)];
+          if (field === "title") {
+            const old = g.title || "";
+            g.title = el.value;
+            if (!g.name || g.name === old) g.name = el.value;
+          } else if (NUMBER_FIELDS.has(field)) {
+            if (el.value === "") delete g[field]; else g[field] = Number(el.value);
+          }
+        } else if (scope === "control") {
+          const c = S.manifest.editable.parameter_dialog.tabs[Number(el.dataset.ti)].groups[Number(el.dataset.gi)].controls[Number(el.dataset.ci)];
+          if (field === "show_on_symbol") {
+            c.show_on_symbol = !!el.checked;
+          } else if (field === "type") {
+            const oldType = c.type;
+            const oldDefaultFlag = (oldType === "REAL" || oldType === "INTEGER") ? 1 : 0;
+            c.type = el.value;
+            if (c.flags === oldDefaultFlag) c.flags = (c.type === "REAL" || c.type === "INTEGER") ? 1 : 0;
+          } else if (NUMBER_FIELDS.has(field)) {
+            if (el.value === "") delete c[field]; else c[field] = Number(el.value);
+          } else {
+            c[field] = el.value;
+          }
+        } else if (scope === "symbol_property") {
+          ed.symbol_properties = ed.symbol_properties || {};
+          ed.symbol_properties[el.dataset.name] = el.value;
+        } else {
+          return;
+        }
+      } catch (err) {
+        showBanner("修改表单时出错：" + errorText(err), "error");
+        return;
+      }
+      markChanged();
+    }
+
+    function shiftFollowingGroups(tab, gi, delta) {
+      for (let j = gi + 1; j < tab.groups.length; j++) {
+        const h = tab.groups[j];
+        if (Number.isInteger(h.start_row)) h.start_row += delta;
+        if (Number.isInteger(h.end_row)) h.end_row += delta;
+      }
+    }
+    function expandForNewControl(tab, group, control) {
+      const keys = ["start_row", "start_col", "end_row", "end_col"];
+      if (!keys.every(k => Number.isInteger(group[k]))) return;
+      const needRow = group.start_row + (Number.isInteger(control.row) ? control.row : 0);
+      if (needRow > group.end_row) {
+        const delta = needRow - group.end_row;
+        group.end_row = needRow;
+        shiftFollowingGroups(tab, tab.groups.indexOf(group), delta);
+      }
+      const needCol = group.start_col + (Number.isInteger(control.col) ? control.col : 0);
+      if (needCol > group.end_col) group.end_col = needCol;
+    }
+
+    function handleStructuralClick(ev) {
+      const btn = ev.target.closest("[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const ti = Number(btn.dataset.ti), gi = Number(btn.dataset.gi), ci = Number(btn.dataset.ci);
+      const d = dialogOf();
+      function applyRemoval() {
+        const current = dialogOf();
+        if (action === "del-control") current.tabs[ti].groups[gi].controls.splice(ci, 1);
+        else if (action === "del-group") current.tabs[ti].groups.splice(gi, 1);
+        else if (action === "del-tab") current.tabs.splice(ti, 1);
+        markChanged();
+        updateHeader();
+        renderForm();
+        renderLayout();
+      }
+      if (action === "add-tab") {
+        const group = {name: "New Group", title: "New Group", controls: []};
+        const tab = {name: uniqueTabName(d), groups: [group]};
+        group.controls.push(newControl(group));
+        d.tabs.push(tab);
+        activeLayoutTab = d.tabs.length - 1;
+      } else if (action === "add-group") {
+        const tab = d.tabs[ti];
+        const title = uniqueGroupTitle(tab);
+        const group = {name: title, title, controls: []};
+        group.controls.push(newControl(group));
+        tab.groups.push(group);
+        activeLayoutTab = ti;
+      } else if (action === "add-control") {
+        const tab = d.tabs[ti]; const group = tab.groups[gi];
+        if (!Array.isArray(group.controls)) group.controls = [];
+        const c = newControl(group);
+        group.controls.push(c);
+        expandForNewControl(tab, group, c);
+        activeLayoutTab = ti;
+      } else if (action === "del-control") {
+        if (allControls().length <= 1) { showBanner("至少要保留一个参数控件；不能清空整个参数对话框。", "info"); return; }
+        const c = d.tabs[ti].groups[gi].controls[ci];
+        askConfirm("移除参数「" + c.name + "」？",
+          "将从本编辑清单移除这个参数的默认值、显示属性、对话框定义与对应的 GLOBALVAR 声明（若存在）。\n\n如果子电路仍真实引用 {" + c.name + "}，保存校验会拒绝这次改动并给出原因。点击预览并回写后才会修改原件。",
+          "确认移除", applyRemoval);
+        return;
+      } else if (action === "del-group") {
+        const group = d.tabs[ti].groups[gi];
+        const total = allControls().length;
+        const inGroup = (group.controls || []).length;
+        if (total - inGroup <= 0) { showBanner("至少要保留一个参数控件；不能清空整个参数对话框。", "info"); return; }
+        askConfirm("删除分组「" + (group.title || group.name || "") + "」？",
+          "将删除这个分组及其中的 " + inGroup + " 个参数（默认值、显示属性、对话框定义与对应的 GLOBALVAR 声明，若存在）。\n\n仍被内部电路真实引用的参数会导致保存被拒绝。",
+          "确认删除分组", applyRemoval);
+        return;
+      } else if (action === "del-tab") {
+        if (d.tabs.length <= 1) { showBanner("当前版本不支持清空整个参数对话框，请至少保留一个页签。", "info"); return; }
+        const tab = d.tabs[ti];
+        const n = (tab.groups || []).reduce((m, g) => m + ((g.controls || []).length), 0);
+        askConfirm("删除页签「" + (tab.name || "") + "」？",
+          "将删除这个页签及其中的 " + n + " 个参数（默认值、显示属性、对话框定义与对应的 GLOBALVAR 声明，若存在）。\n\n仍被内部电路真实引用的参数会导致保存被拒绝。",
+          "确认删除页签", applyRemoval);
+        return;
+      } else { return; }
+      markChanged();
+      updateHeader();
+      renderForm();
+      renderLayout();
+    }
+
+    function ensureBindTargets() {
+      if (componentCatalog || bindTargetsLoading) return;
+      bindTargetsLoading = true;
+      const hint = $("bind-hint"), sel = $("bind-target"), btn = $("bind-btn");
+      hint.textContent = "正在读取工作区组件列表…";
+      api("/api/components?token=" + encodeURIComponent(TOKEN)).then(data => {
+        componentCatalog = data.components || [];
+        const ro = S.manifest.read_only || {};
+        const specName = ro.module_name || "", specPins = ro.pin_count;
+        const scored = componentCatalog.map(c => {
+          let score = 0;
+          if (specName && c.module_name === specName) score += 2;
+          if (Number.isInteger(specPins) && c.pin_count === specPins) score += 1;
+          return {c, score};
+        });
+        scored.sort((a, b) => b.score - a.score || String(a.c.path).localeCompare(String(b.c.path)));
+        sel.innerHTML = scored.map(({c, score}) => `<option value="${esc(c.path)}">${score >= 2 ? "★ " : ""}${esc(c.module_name || c.name)} · ${esc(String(c.pin_count ?? "?"))} pins · ${esc(c.path)}${c.locked ? " · GUI 已打开" : ""}</option>`).join("");
+        const best = scored[0];
+        if (!best) {
+          sel.innerHTML = '<option value="">没有可选组件</option>';
+          btn.disabled = true;
+          hint.textContent = "工作区里没有可绑定的 .sxcmp。";
+        } else {
+          hint.textContent = best.score >= 2
+            ? "已优先选中与规格名称/引脚数匹配的组件；请确认路径后点击绑定。"
+            : "未找到名称和引脚数同时匹配的组件；列表按相近程度排序，请仔细确认目标后再绑定。";
+        }
+      }).catch(err => {
+        hint.textContent = "读取组件列表失败：" + errorText(err);
+        btn.disabled = true;
+      }).finally(() => { bindTargetsLoading = false; });
+    }
+    async function bindToTarget() {
+      if (binding || !S || S.origin !== "builder_yaml") return;
+      if (rawDirty) {
+        showBanner("YAML 源码有尚未校验的修改。请先点击「校验并载入表单」，再绑定目标组件。", "error");
+        return;
+      }
+      const sel = $("bind-target"), target = sel.value;
+      if (!target) { showBanner("请选择一个目标 .sxcmp 组件。", "error"); return; }
+      const btn = $("bind-btn");
+      binding = true; btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = "正在绑定并校验…";
+      try {
+        const ok = await flushSave();
+        if (!ok) return;
+        showBanner("正在把 YAML 中的 parameter_dialog 绑定到目标组件并校验…", "info");
+        const res = await api("/api/sessions/" + encodeURIComponent(SID) + "/bind", {method: "POST", body: JSON.stringify({component_path: target})});
+        location.href = "/edit/" + encodeURIComponent(res.session.id) + "?token=" + encodeURIComponent(TOKEN);
+      } catch (err) {
+        showBanner("绑定失败：\n" + errorText(err) + "\n请检查目标组件是否与此 YAML 的参数对话框兼容，或先修正 YAML。", "error");
+      } finally {
+        binding = false; btn.disabled = false; btn.textContent = oldText;
+      }
+    }
+
+    async function reloadFromSource() {
+      const btn = $("reset-btn"); btn.disabled = true;
+      try {
+        const res = await api("/api/sessions/" + encodeURIComponent(SID) + "/reset", {method: "POST", body: "{}"});
+        S = res.session; dirty = false; lastError = null; rawDirty = false; seq += 1; lastSavedSeq = seq;
+        renderAll();
+        if (S.origin === "component") {
+          setStatus("已从组件重新读取并生成 YAML", "ok");
+          showBanner("已从组件重新读取，编辑清单已重新生成。", "ok");
+        } else if (S.origin === "builder_yaml") {
+          setStatus("已重新载入构建规格 YAML", "ok");
+          showBanner("已重新载入构建规格 YAML。", "ok");
+        } else {
+          setStatus("已重新载入编辑清单 YAML", "ok");
+          showBanner("已重新载入编辑清单 YAML。", "ok");
+        }
+      } catch (err) { showBanner("重新读取失败：\n" + errorText(err), "error"); }
+      finally { btn.disabled = false; }
+    }
+    function resetFromComponent() {
+      const resetPrompt = S.origin === "component"
+        ? "当前有未应用的修改，将从组件重新读取并丢弃它们。继续？"
+        : "当前有未应用的修改，将重新读取磁盘上的 YAML 并丢弃界面里的未保存修改。继续？";
+      if (dirty || rawDirty) {
+        askConfirm("重新载入并丢弃未保存修改？", resetPrompt, "重新载入", reloadFromSource);
+        return;
+      }
+      reloadFromSource();
+    }
+
+    function setModeUI(next) {
+      mode = next;
+      $("layout-view").hidden = next !== "layout";
+      $("form-view").hidden = next !== "form";
+      $("yaml-view").hidden = next !== "yaml";
+      $("mode-layout").classList.toggle("active", next === "layout");
+      $("mode-form").classList.toggle("active", next === "form");
+      $("mode-yaml").classList.toggle("active", next === "yaml");
+      $("mode-layout").setAttribute("aria-selected", String(next === "layout"));
+      $("mode-form").setAttribute("aria-selected", String(next === "form"));
+      $("mode-yaml").setAttribute("aria-selected", String(next === "yaml"));
+      if (next === "layout") renderLayout();
+      if (next === "yaml") $("yaml-source").focus();
+    }
+    async function switchMode(next) {
+      if (busy || next === mode) return;
+      busy = true;
+      try {
+        if (next === "yaml") {
+          const ok = await flushSave();
+          if (!ok) return;
+          $("yaml-source").value = S.yaml_text; rawDirty = false; $("yaml-state").textContent = "";
+          setModeUI("yaml");
+          return;
+        }
+        if (rawDirty) {
+          askConfirm("放弃 YAML 源码修改？", "YAML 源码有尚未校验、未载入表单的修改；切换会丢弃它们。", "放弃并切换", () => {
+            rawDirty = false;
+            $("yaml-source").value = S.yaml_text;
+            $("yaml-state").textContent = "";
+            setModeUI(next);
+          });
+          return;
+        }
+        setModeUI(next);
+      } finally { busy = false; }
+    }
+    async function loadRawYaml() {
+      const btn = $("yaml-load-btn"); btn.disabled = true;
+      try {
+        const res = await api("/api/sessions/" + encodeURIComponent(SID) + "/yaml", {method: "PUT", body: JSON.stringify({yaml: $("yaml-source").value})});
+        S = res.session; rawDirty = false; dirty = false; lastError = null; seq += 1; lastSavedSeq = seq;
+        renderAll();
+        setModeUI("form");
+        setStatus("YAML 校验通过并已保存", "ok");
+        showBanner("YAML 校验通过，已载入表单。", "ok");
+      } catch (err) { showBanner("YAML 校验失败：\n" + errorText(err), "error"); }
+      finally { btn.disabled = false; }
+    }
+
+    function valueDisplay(v) {
+      if (v === null || v === undefined) return "（无）";
+      return truncate(String(v), 90);
+    }
+    function describeChange(c) {
+      if (c.kind === "globalvar_added") return "写入 " + valueDisplay(c.after);
+      if (c.kind === "globalvar_removed") return "移除 " + valueDisplay(c.before);
+      if (["parameter_default", "parameter_visibility", "description", "symbol_property"].includes(c.kind)) {
+        return valueDisplay(c.before) + " → " + valueDisplay(c.after);
+      }
+      if (c.kind === "parameter_added") return "默认值 " + valueDisplay(c.after);
+      if (c.kind === "parameter_removed") return "原默认值 " + valueDisplay(c.before);
+      if (c.kind === "dialog_definition") return "旧值 " + String(c.before ?? "").length + " 字符 → 新值 " + String(c.after ?? "").length + " 字符";
+      if (c.kind === "dialog_definition_added") return "新增定义（" + String(c.after ?? "").length + " 字符）";
+      return valueDisplay(c.before) + " → " + valueDisplay(c.after);
+    }
+    function renderPreview(data) {
+      $("preview-meta").textContent = S.component_path + " · 原地回写 · " + data.changes.length + " 项变化 · sha256 " + String(S.manifest.source.sha256).slice(0, 8) + " → " + String(data.new_sha256).slice(0, 8);
+      $("preview-changes").innerHTML = data.changes.map(c =>
+        `<li><span class="change-kind">${esc(KIND_LABELS[c.kind] || c.kind)}</span><span class="change-name">${esc(c.name)}</span><span class="change-arrow">${esc(describeChange(c))}</span></li>`
+      ).join("");
+      const warnings = (data.warnings || []).map(w => '<div class="dialog-warn amber">' + esc(w) + "</div>").join("");
+      const lock = data.locked
+        ? '<div class="dialog-warn red"><strong>检测到锁文件，回写已暂停。</strong><br>' + esc(data.lock_path || "") + '<br>这通常表示组件正在 SIMetrix 中打开。请先在 SIMetrix 中关闭该组件（如保存提示未保存改动请自行决定），然后关闭本窗口并重新点击「预览并回写」。浏览器不会在锁定状态强制写入。</div>'
+        : "";
+      $("preview-warning").innerHTML = lock + warnings + '<div class="dialog-warn amber">将直接修改原组件文件；原文件会先备份到可写数据目录的 <code>backups/</code>，然后校验并重新读取清单。不会改动内部子电路。</div>';
+      $("preview-diff").textContent = data.diff || "(没有差异文本)";
+      $("apply-error").hidden = true; $("apply-error").textContent = "";
+      $("confirm-apply").disabled = !!data.locked;
+    }
+    async function openPreview() {
+      const btn = $("preview-btn"); btn.disabled = true;
+      try {
+        if (S.origin === "builder_yaml") {
+          showBanner("这是组件构建规格 YAML，不是指向现有组件的编辑清单。请在表单或 YAML 源码中修改并保存，然后用 simplis_build_component 生成组件。若已有组件并要改它，请从组件列表重新读取，或打开该组件对应的 .edit.yaml 编辑清单。", "info");
+          return;
+        }
+        if (rawDirty) {
+          showBanner("YAML 源码有尚未校验的修改。请先点击「校验并载入表单」，确认它们已保存到表单状态，再预览并回写。", "error");
+          return;
+        }
+        const ok = await flushSave();
+        if (!ok) return;
+        const data = await api("/api/sessions/" + encodeURIComponent(SID) + "/preview", {method: "POST", body: "{}"});
+        if (!data.changed) {
+          showBanner("没有检测到差异：当前 YAML 与磁盘上的组件一致，无需回写。", "info");
+          return;
+        }
+        previewState = data;
+        renderPreview(data);
+        $("preview-dialog").showModal();
+      } catch (err) {
+        showBanner("无法生成回写预览：\n" + errorText(err), "error");
+      } finally { btn.disabled = false; }
+    }
+    async function confirmApply() {
+      if (!previewState || previewState.locked) return;
+      const btn = $("confirm-apply"); btn.disabled = true; const oldText = btn.textContent; btn.textContent = "正在回写…";
+      const errEl = $("apply-error"); errEl.hidden = true; errEl.textContent = "";
+      try {
+        const res = await api("/api/sessions/" + encodeURIComponent(SID) + "/apply", {method: "POST", body: "{}"});
+        const r = res.result;
+        S = res.session; dirty = false; lastError = null; rawDirty = false; seq += 1; lastSavedSeq = seq;
+        const dialog = $("preview-dialog"); if (dialog.open) dialog.close();
+        renderAll();
+        setStatus("已回写组件", "ok");
+        let msg = "✓ 已回写 " + r.target_component + "（" + r.changes.length + " 项变化）。";
+        if (r.backup_path) msg += "\n原文件备份：" + r.backup_path;
+        const synced = r.instance_sync;
+        if (synced) {
+          if (synced.changed_files && synced.changed_files.length) {
+            msg += "\n已自动同步父原理图中的 " + synced.instance_count + " 个放置实例（" + synced.changed_files.length + " 个父图文件）。";
+          }
+          const lockedParents = (synced.files || []).filter(f => f.locked);
+          if (lockedParents.length) {
+            msg += "\n⚠ 以下父原理图被 SIMetrix 打开，未自动同步：" + lockedParents.map(f => f.schematic).join("、") + "。请关闭这些父图标签（旧缓冲不要保存），再点「同步父图实例」。";
+          } else if (synced.ok === false) {
+            msg += "\n⚠ 父图实例同步未完成：" + (synced.error || "见服务端日志") + "。关闭占用文件后可点「同步父图实例」。";
+          }
+        }
+        msg += "\n新的 YAML 清单已按回写后的组件更新，可以继续做下一轮编辑。";
+        showBanner(msg, "ok");
+        $("form-canvas").scrollIntoView({block: "start", behavior: "smooth"});
+      } catch (err) {
+        errEl.hidden = false;
+        errEl.textContent = "回写失败：" + errorText(err);
+        if (err.code === "component-locked") errEl.textContent += "\n请关闭 SIMetrix 中打开的组件后再试。";
+      } finally { btn.disabled = false; btn.textContent = oldText; }
+    }
+
+    async function syncParentInstances() {
+      const btn = $("sync-instances-btn"); if (btn.disabled) return;
+      btn.disabled = true; const oldText = btn.textContent; btn.textContent = "正在同步…";
+      try {
+        const r = await api("/api/sessions/" + encodeURIComponent(SID) + "/sync-instances", {method: "POST", body: "{}"});
+        const changed = (r.files || []).filter(f => f.changed);
+        const locked = (r.files || []).filter(f => f.locked);
+        if (changed.length) {
+          setStatus("已同步父图实例", "ok");
+          let msg = "✓ 已同步 " + r.instance_count + " 个放置实例，更新 " + changed.length + " 个父原理图：\n" + changed.map(f => f.schematic + "（" + f.changes.length + " 项）").join("\n");
+          const backups = changed.map(f => f.backup_path).filter(Boolean);
+          if (backups.length) msg += "\n父图备份：\n" + backups.join("\n");
+          if (locked.length) msg += "\n⚠ 仍被 SIMetrix 打开而跳过的父图：" + locked.map(f => f.schematic).join("、");
+          showBanner(msg, "ok");
+        } else if (locked.length) {
+          setStatus("父图实例未同步（文件被打开）", "dirty");
+          showBanner("父原理图正在 SIMetrix 中打开，未写入：" + locked.map(f => f.schematic).join("、") + "\n请关闭这些父图标签（不要保存旧缓冲），再点「同步父图实例」。", "info");
+        } else if (!r.instance_count) {
+          showBanner("工作区的 .sxsch 中没有找到引用此组件的放置实例，无需同步。", "info");
+        } else {
+          setStatus("父图实例已是最新", "ok");
+          showBanner("找到 " + r.instance_count + " 个放置实例，它们的模板、可见性和参数属性已经与当前符号定义一致，无需修改。", "info");
+        }
+        if ((r.warnings || []).length && !locked.length) showBanner((r.warnings || []).join("\n"), "info");
+      } catch (err) {
+        showBanner("同步父图实例失败：\n" + errorText(err), "error");
+      } finally { btn.disabled = false; btn.textContent = oldText; }
+    }
+
+    async function init() {
+      if (!TOKEN) {
+        const message = '<div class="fatal">缺少访问令牌。请使用启动服务时打印的完整 URL。</div>';
+        $("form-canvas").innerHTML = message; $("layout-canvas").innerHTML = message; return;
+      }
+      if (!SID) {
+        const message = '<div class="fatal">URL 中缺少会话 ID。请从组件列表重新打开。</div>';
+        $("form-canvas").innerHTML = message; $("layout-canvas").innerHTML = message; return;
+      }
+      try {
+        const data = await api("/api/sessions/" + encodeURIComponent(SID));
+        S = data.session; seq += 1; lastSavedSeq = seq;
+        renderAll();
+        if (S.origin === "builder_yaml") {
+          setStatus("已从构建规格 YAML 读取", "ok");
+          showBanner("已从构建规格 YAML 读取。要写入现有组件：在上方选择目标 .sxcmp 并点击「绑定并生成可回写清单」，绑定后即可预览并回写到该组件（只带入 parameter_dialog）。如果只是想从零重建组件，也可保存 YAML 后用 simplis_build_component。", "info");
+        } else if (S.origin === "bound_yaml") {
+          setStatus("已读取 YAML 并绑定到目标组件", "ok");
+          showBanner("已从构建规格 YAML 读取并绑定到目标组件：" + (S.component_path || "") + "\n本次绑定只带入了 YAML 的 parameter_dialog；目标组件的其他属性、引脚和内部电路保持不变。现在点击「预览并回写」查看差异并确认写入原件。", "info");
+        } else if (S.origin === "manifest_yaml") {
+          setStatus("已从编辑清单 YAML 读取", "ok");
+          showBanner("已直接从编辑清单 YAML 读取，不需要重新从组件解析。该 YAML 仍指向其 source.component，可预览并回写；修改并保存会写回这份编辑清单。", "info");
+        } else {
+          setStatus("已读取组件并生成 YAML", "ok");
+        }
+      } catch (err) {
+        const message = '<div class="fatal">载入失败：' + esc(errorText(err)) + "</div>";
+        $("form-canvas").innerHTML = message;
+        $("layout-canvas").innerHTML = message;
+      }
+    }
+
+    $("mode-layout").addEventListener("click", () => switchMode("layout"));
+    $("form-canvas").addEventListener("input", onFieldInput);
+    $("form-canvas").addEventListener("click", handleStructuralClick);
+    $("layout-canvas").addEventListener("click", handleLayoutClick);
+    $("layout-canvas").addEventListener("click", handleStructuralClick);
+    $("layout-canvas").addEventListener("dragstart", handleLayoutDragStart);
+    $("layout-canvas").addEventListener("dragover", handleLayoutDragOver);
+    $("layout-canvas").addEventListener("drop", handleLayoutDrop);
+    $("layout-canvas").addEventListener("dragend", clearLayoutDrag);
+    $("layout-canvas").addEventListener("dblclick", ev => {
+      if (ev.target.closest("button")) return;
+      const card = ev.target.closest(".wys-control");
+      if (card) openParamEditor(Number(card.dataset.ti), Number(card.dataset.gi), Number(card.dataset.ci));
+    });
+    $("reset-btn").addEventListener("click", resetFromComponent);
+    $("preview-btn").addEventListener("click", openPreview);
+    $("sync-instances-btn").addEventListener("click", syncParentInstances);
+    $("bind-btn").addEventListener("click", bindToTarget);
+    $("preview-cancel").addEventListener("click", () => $("preview-dialog").close());
+    $("confirm-apply").addEventListener("click", confirmApply);
+    $("mode-form").addEventListener("click", () => switchMode("form"));
+    $("mode-yaml").addEventListener("click", () => switchMode("yaml"));
+    $("yaml-source").addEventListener("input", () => {
+      rawDirty = true;
+      $("yaml-state").textContent = "YAML 源码有尚未校验的修改";
+      setStatus("YAML 源码有未保存修改", "dirty");
+    });
+    $("yaml-load-btn").addEventListener("click", loadRawYaml);
+    $("yaml-discard-btn").addEventListener("click", () => {
+      if (!rawDirty && $("yaml-source").value === S.yaml_text) return;
+      $("yaml-source").value = S.yaml_text; rawDirty = false; $("yaml-state").textContent = "";
+      setStatus(lastError ? "保存失败：请检查表单" : "YAML 已载入", lastError ? "error" : "ok");
+      showBanner("");
+    });
+    $("preview-dialog").addEventListener("close", () => { previewState = null; });
+    $("param-cancel").addEventListener("click", () => $("param-dialog").close());
+    $("param-save").addEventListener("click", saveParamEditor);
+    $("param-type").addEventListener("change", handleParamTypeChange);
+    $("param-dialog").addEventListener("close", () => { paramDraft = null; });
+    $("action-cancel").addEventListener("click", () => $("action-dialog").close());
+    $("action-dialog").addEventListener("close", () => { pendingActionConfirm = null; });
+    $("action-confirm").addEventListener("click", () => {
+      const callback = pendingActionConfirm;
+      pendingActionConfirm = null;
+      $("action-dialog").close();
+      if (callback) callback();
+    });
+    window.addEventListener("beforeunload", ev => {
+      if (dirty || rawDirty) { ev.preventDefault(); ev.returnValue = ""; }
+    });
+    init();
+  })();
+  </script>
+</body>
+</html>

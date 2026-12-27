@@ -165,7 +165,7 @@ def _stage_domain_checks() -> list[str]:
 
 def _stage_offline_tests() -> list[str]:
     proc = subprocess.run(
-        [sys.executable, "-X", "utf8", "-m", "unittest", "tests/test_offline.py", "-v"],
+        [sys.executable, "-X", "utf8", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"],
         cwd=str(ROOT),
         capture_output=True,
         text=True,

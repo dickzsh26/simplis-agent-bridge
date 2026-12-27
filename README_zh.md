@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-18%20tools%20(stdio)-teal.svg)](#本地-mcp-server18-个工具)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-27%20tools%20(stdio)-teal.svg)](#本地-mcp-server27-个工具)
 
 [English](README.md) | 简体中文
 
@@ -19,7 +19,7 @@
 1. **≤ 9.1 全兼容，零源工程污染**：不依赖 SIMetrix 9.2+ 内嵌 Python API，完全基于 `SxCommand.exe` / `SIMetrix.exe /i /s` + 原生 `.sxscr` 脚本 + 磁盘 CSV/LOG 交换；所有仿真均在 `workdir/<job_id>/` 隔离副本执行（支持多层 `.sxcmp`/`.sxsch` 子电路与 `.INCLUDE`/`.LIB` 递归暂存，安全适配只读 NAS/UNC 仓库）。
 2. **闭环验证与自动调参**：支持 POP / AC Bode / TRAN 自动化仿真与默认静默后台画图（不弹多余波形窗、使用 `CloseSheet /noerr /force` 无未保存弹窗）；POP 不收敛时自动触发原生 `.TRAN` 热身 + `.OPTIONS POP_USE_TRAN_SNAPSHOT` 快照自愈；内置对数空间 Nelder-Mead 补偿器自动整定与 E24 标准值规整。
 3. **确定性原理图生成与安全增量改图**：通过「YAML 拓扑规格 → Python 确定性布局编译器 → `.sxscr` → `.sxsch` + `Netlist /diag` 校验」解耦 LLM 与坐标，基于本机实测校准引脚表（`pin_calibrator.py`）支持双轨功率级、隔离型半桥 LLC、整体连线控制模块及加密 IC 模板挂载；另提供纯 ASCII/GUI 双模式增量改图（`schematic_patcher.py`）。
-4. **18 工具本地 stdio FastMCP Server**：无网络监听端口，空闲 ~0% CPU，遵循单机 GUI 复用策略（`gui_reuse_only`），支持当前激活窗口实时联动（`schematic="active"`）、GUI 窗口治理/静默报错窗清理/现场截图（`simplis_gui_control`）、免重跑 `.sxdat` 补抽波形（`simplis_query_results`）、SIMPLIS + SIMetrix SPICE 双内核、异步后台队列（`simplis_jobs`）与可选内联图像直传（`return_image=True`）。
+4. **27 工具本地 stdio FastMCP Server + 层次化 `.sxcmp` 组件全生命周期**：除原有 18 个仿真/建图/整定/扫参工具外，新增 9 个 `.sxcmp` 组件工具——支持从 YAML 生成可下钻（`Descend Into`）层次化组件（坐标/四边引脚布局 + SIMPLIS `TabValueDialog` 参数弹窗）、将任意已有 `.sxcmp` 逆向解析为 YAML 清单并做行级增量回写（带字节级备份、锁文件/陈旧冲突校验、子电路引用保护与 `.GLOBALVAR` 同步）、将修改后的模板/可见性同步到父图已放置实例，以及本地 `127.0.0.1` 令牌保护的所见即所得 HTML 弹窗布局编辑器。
 
 ---
 
@@ -100,11 +100,23 @@ python -X utf8 src/schematic_gen.py `
   --out output/sync_buck_generated.sxsch `
   --preview-png output/sync_buck_generated_preview.png `
   --verify-sim --tran-png output/sync_buck_generated_tran.png
+
+# YAML -> 可下钻层次化组件 .sxcmp（外层块符号 + 内部 modport 端口 + TabValueDialog 弹窗）
+python -X utf8 src/component_gen.py `
+  --spec examples/component_vr_ctrl_36pin_side.yaml `
+  --out output/VR_CTRL_36PIN_SIDE.sxcmp `
+  --parent-demo output/VR_CTRL_36PIN_SIDE_demo.sxsch
+
+# 启动本地所见即所得 HTML 组件编辑器（仅监听 127.0.0.1，随机 token 保护）
+python -X utf8 src/component_editor.py --root "<path/to/workspace>" --port 8765
+
+# 修改 .sxcmp 后将新模板/可见性同步到父图已放置实例（保留实例自定义参数值）
+python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch>"
 ```
 
 ---
 
-## 本地 MCP Server（18 个工具）
+## 本地 MCP Server（27 个工具）
 
 | MCP 工具 | 是否需要 GUI | 功能说明 |
 | :--- | :---: | :--- |
@@ -124,6 +136,15 @@ python -X utf8 src/schematic_gen.py `
 | `simplis_auto_tune` | 是 | 对数空间闭环补偿器自动整定 + E24 标称化 + 前后 Bode 对比图（支持异步与内联图像返回） |
 | `simplis_jobs` | 否 | 异步后台任务管理（`list` / `status` / `cancel`），状态持久化落盘 |
 | `simplis_build_schematic` | 是 | YAML 拓扑编译为确定性 `.sxsch` + `Netlist /diag` 校验与预览图（支持 `return_image=True`） |
+| `simplis_build_component` | 是 | 从 YAML 编译生成可下钻 `.sxcmp` 层次化组件（坐标/四边布局、内部 `modport` 与 `TabValueDialog` 参数弹窗） |
+| `simplis_component_read` | 否 | 读取任意已有 `.sxcmp` 生成可编辑 YAML 清单（`simplis-component-edit/v1`，不改动子电路） |
+| `simplis_component_read_yaml` | 否 | 直接读取编辑清单 YAML 或组件构建 YAML（零 GUI） |
+| `simplis_component_bind_yaml` | 否 | 将构建 YAML 中的 `parameter_dialog` 无损绑定到已有 `.sxcmp` 生成可回写清单 |
+| `simplis_component_preview` | 否 | 校验编辑清单并预览受影响外层符号与 `.GLOBALVAR` 行级 diff（不落盘） |
+| `simplis_component_apply` | 否 | 仅增量回写受影响外层符号与 `.GLOBALVAR` 行（带字节级备份、`.lck` 锁与陈旧校验，子电路逐字节不变） |
+| `simplis_component_sync_instances` | 否 | 修改 `.sxcmp` 后同步刷新父图 `.sxsch` 已放置实例的 `SIMPLIS_TEMPLATE` 与显示属性（默认保留实例参数值） |
+| `simplis_component_editor_start` | 否 | 启动本地 `127.0.0.1` 令牌保护的所见即所得 HTML 组件参数/布局编辑器，返回可点击 URL |
+| `simplis_component_editor_stop` | 否 | 停止本 MCP 进程启动的本地 HTML 组件编辑器服务 |
 | `simplis_exec_script` | 是 | 带安全护栏的原生 `.sxscr` 脚本逃生舱（超时保护、防误改原图与变量回读） |
 | `simplis_diagnose_log` | 否 | 将 SIMPLIS `.err` / `.dbg` 日志归类为结构化根因与修复建议 |
 
@@ -152,13 +173,22 @@ python -X utf8 src/schematic_gen.py `
 
 ---
 
-## 运行离线单元测试（无需安装 SIMPLIS）
+## 运行离线验证门禁与单元测试（无需安装 SIMPLIS）
 
 ```bash
-pytest tests/test_offline.py -v
-# 或直接使用标准库 unittest：
-python -m unittest tests/test_offline.py -v
+# 运行完整 5 阶段离线验证门禁（py_compile + ruff + 领域反模式/契约检查 + 全量单测 + 泄漏审计）
+python -X utf8 scripts/verify.py
+
+# 或单独运行全量离线单元测试：
+pytest tests/ -v
+python -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 ```
+
+---
+
+## 致谢
+
+层次化 `.sxcmp` 组件生成、YAML 清单增量编辑、父图实例同步与所见即所得 HTML 编辑器模块吸收并融合自社区贡献 [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge)（已在本仓库适配 `CloseSheet /noerr /force`、隔离目录、零外部依赖离线测试与 `verify.py` 门禁）。
 
 ---
 
