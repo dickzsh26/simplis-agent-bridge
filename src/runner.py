@@ -140,7 +140,12 @@ def dismiss_simetrix_dialogs(pids: list[int] | None = None) -> list[dict[str, st
         buttons: list[tuple[int, str]] = []
         statics: list[str] = []
 
-        def _enum_child(chwnd: int, _lp: int) -> bool:
+        def _enum_child(
+            chwnd: int,
+            _lp: int,
+            _buttons: list[tuple[int, str]] = buttons,
+            _statics: list[str] = statics,
+        ) -> bool:
             cbuf = ctypes.create_unicode_buffer(128)
             tbuf = ctypes.create_unicode_buffer(512)
             user32.GetClassNameW(chwnd, cbuf, 128)
@@ -148,9 +153,9 @@ def dismiss_simetrix_dialogs(pids: list[int] | None = None) -> list[dict[str, st
             cname = cbuf.value.lower()
             tval = tbuf.value.strip()
             if cname == "button" and tval:
-                buttons.append((chwnd, tval))
+                _buttons.append((chwnd, tval))
             elif cname == "static" and tval:
-                statics.append(tval)
+                _statics.append(tval)
             return True
 
         user32.EnumChildWindows(hwnd, WNDENUMPROC(_enum_child), 0)
@@ -897,7 +902,7 @@ def stage_schematic_tree(
             for tok in (old_inc, old_esc):
                 if tok:
                     patched = re.sub(
-                        rf'(\.(?:INCLUDE|INC|LIB)\s+(?:\\"|"|)?)' + re.escape(tok) + r'(?=\\"|\"|\s|\\n|$)',
+                        r'(\.(?:INCLUDE|INC|LIB)\s+(?:\\"|"|)?)' + re.escape(tok) + r'(?=\\"|\"|\s|\\n|$)',
                         lambda m, ni=new_inc: m.group(1) + ni,
                         patched,
                         flags=re.I,
@@ -1597,7 +1602,7 @@ class SimplisRunner:
                 f"if {grp_var} <> '' then",
                 f"  Let {avail_var} = VectorsInGroup({grp_var})",
                 f"  Let {ok_var} = 1",
-                f"  Let _missing_v = ''",
+                "  Let _missing_v = ''",
             ]
             vec_lets: list[str] = []
             vec_vars: list[str] = []
@@ -2064,7 +2069,6 @@ class SimplisRunner:
             net_meta = job_dir / "netlist_meta.txt"
             net_done = job_dir / f"done_netlist_{job_id}.flag"
             net_scr = job_dir / "stage1_netlist.sxscr"
-            diag_path = job_dir / "netlist_diag.txt"
 
             tmpl = (TEMPLATES_DIR / "netlist_schematic.sxscr.tmpl").read_text(encoding="utf-8")
             net_scr.write_text(
@@ -2075,7 +2079,7 @@ class SimplisRunner:
                     save_copy_line="Save /noerr" if top_comp_props else "* (no save needed)",
                     netlist_path=sx_path(raw_net_path),
                     diag_netlist_line=(
-                        f'Netlist /noerr /simplis /noOutput /diag full'
+                        'Netlist /noerr /simplis /noOutput /diag full'
                         if diag_netlist
                         else "* (no diag netlist requested)"
                     ),
@@ -2273,7 +2277,7 @@ class SimplisRunner:
                     stage_tag="stage2_pop_retry",
                 )
                 if not rt_to:
-                    meta, err_text, dbg_text, diags, exit_code = rt_meta, rt_err, rt_dbg, rt_diags, rt_exit
+                    meta, diags, exit_code = rt_meta, rt_diags, rt_exit
                     meta["POP_WARMUP_TRAN"] = warmup_spec
                     rt_has_err = any(d["severity"] == "error" for d in rt_diags)
                     if (exit_code == 0) and (not rt_has_err):

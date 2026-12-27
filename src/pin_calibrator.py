@@ -160,7 +160,7 @@ def calibrate_symbols(
     # Generate ONE batch .sxscr script that opens a SINGLE schematic sheet for ALL symbols,
     # saves orient=0 to sym_<name>.sxsch for ASCII property extraction, measures orient=1..7
     # by Select /all + Delete on the same sheet, and finally runs SaveAs to a scratch file
-    # right before CloseSchem so GetModifiedStatus() == 0 (guaranteed zero modal Save prompts!).
+    # right before CloseSheet /noerr /force so GetModifiedStatus() == 0 (guaranteed zero modal Save prompts!).
     scratch_clean = calib_dir / "_clean_close.sxsch"
     script_lines: list[str] = [
         "* Phase 2 empirical symbol pin calibrator (single-sheet zero-dialog mode)",
@@ -190,9 +190,13 @@ def calibrate_symbols(
                     "  Let _locs = GetInstancePinLocs('', '', 'absolute')",
                     f'  Show /plain /append "{sx_path(dump_file)}" \'ORIENT={ori}\'',
                     f'  Show /plain /append "{sx_path(dump_file)}" \'PINS:\'',
-                    f'  Show /plain /append "{sx_path(dump_file)}" _pins',
+                    "  if Length(_pins) > 0 then",
+                    f'    Show /noerr /plain /append "{sx_path(dump_file)}" _pins',
+                    "  endif",
                     f'  Show /plain /append "{sx_path(dump_file)}" \'LOCS:\'',
-                    f'  Show /plain /append "{sx_path(dump_file)}" _locs',
+                    "  if Length(_locs) > 0 then",
+                    f'    Show /noerr /plain /append "{sx_path(dump_file)}" _locs',
+                    "  endif",
                 ]
             )
             if ori == 0:

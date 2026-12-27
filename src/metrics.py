@@ -733,7 +733,7 @@ def plot_transient(
 
 def _trapz(y: np.ndarray, x: np.ndarray) -> float:
     """NumPy 1.x / 2.x compatible trapezoidal integration."""
-    fn = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+    fn = getattr(np, "trapezoid", None) or np.trapz
     return float(fn(y, x))
 
 

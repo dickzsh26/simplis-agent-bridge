@@ -269,7 +269,7 @@ def summarize_topology(schematic: Path | str) -> dict[str, Any]:
     label_to_roots: dict[str, list[tuple[int, int]]] = {}
     for pt, lbl in net_labels_at_pt.items():
         label_to_roots.setdefault(lbl, []).append(_find(pt))
-    for lbl, roots in label_to_roots.items():
+    for _lbl, roots in label_to_roots.items():
         r0 = roots[0]
         for r in roots[1:]:
             _union(r, r0)

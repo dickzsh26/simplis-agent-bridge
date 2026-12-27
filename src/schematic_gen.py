@@ -470,7 +470,7 @@ def _compile_dual_rail_body(
     top_net_hint = layout_cfg.get("top")
     main_src_ref: str | None = None
     top_net: str | None = None
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, sym, _info) in resolved.items():
         if sym != "dc_source":
             continue
         pins = comp.get("pins") or {}
@@ -664,7 +664,7 @@ def _compile_dual_rail_body(
         y_cursor = snap(Y_TOP + (RAIL_H - total_h) / 2)
 
         prev_bot_xy: tuple[int, int] | None = None
-        for idx_s, (ref, comp, sym, info, ori, omap, p_top, p_bot, h) in enumerate(metas):
+        for idx_s, (ref, comp, sym, _info, ori, omap, p_top, p_bot, _h) in enumerate(metas):
             ox = x_col - omap[p_top][0]
             oy = y_cursor - omap[p_top][1]
             tx, ty = ox + omap[p_top][0], oy + omap[p_top][1]
@@ -717,12 +717,11 @@ def _compile_dual_rail_body(
             comp, sym, info = resolved[ref]
             ori = _pick_orientation(info, p_left, p_right, "horizontal")
             omap = info["orientations"][str(ori)]
-            span_x = omap[p_right][0] - omap[p_left][0]
             x_left = snap(x_cur + SERIES_GAP + (240 if idx_n > 0 else 120))
             ox = x_left - omap[p_left][0]
             oy = Y_TOP - omap[p_left][1]
-            lx, ly = ox + omap[p_left][0], oy + omap[p_left][1]
-            rx, ry = ox + omap[p_right][0], oy + omap[p_right][1]
+            lx = ox + omap[p_left][0]
+            rx = ox + omap[p_right][0]
 
             lines.append(f"* Series {ref} ({sym}) @ ({ox}, {oy}) ori={ori}")
             _emit_component_instance(lines, comp, sym, ox, oy, ori)
@@ -753,7 +752,7 @@ def _compile_dual_rail_body(
 
     # 4. Draw continuous horizontal Top Power Rail segments + net name terminals + Voltage Probes
     probes_by_net: dict[str, list[str]] = {}
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, sym, _info) in resolved.items():
         if ref in claimed:
             continue
         if sym == "probev_new":
@@ -904,8 +903,6 @@ def _layout_ea_pwm_control_block(
     (FB spine, COMP spine, VOUT_AC input bus, RC series midpoints, Ramp->PWM/POP) with clean
     non-crossing orthogonal schematic wires.
     """
-    rem_set = set(remaining)
-
     # Locate an Error Amplifier op-amp without manual (x, y) lock
     ea_ref: str | None = None
     for ref in remaining:
@@ -991,7 +988,7 @@ def _layout_ea_pwm_control_block(
 
     # 3. Upstream sense net feeding fb_net (e.g. VOUT_AC or VOUT -> R_FBT // (R_C3 + C_C3) -> FB)
     sense_candidates: dict[str, int] = {}
-    for ref, (p0, n0, p1, n1) in passives.items():
+    for ref, (_p0, n0, _p1, n1) in passives.items():
         if ref in used:
             continue
         if n1 == fb_net and not _is_gnd(n0, ground):
@@ -1167,11 +1164,11 @@ def _layout_ea_pwm_control_block(
         total_w += gap_x * (len(metas) - 1)
         x_cur = snap(x_left + (x_right - x_left - total_w) / 2)
         prev_rx = x_left
-        for ref_b, c_b, s_b, ori_b, om_b, p_l, p_r, w_b in metas:
+        for ref_b, c_b, s_b, ori_b, om_b, p_l, p_r, _w_b in metas:
             ox_b = x_cur - om_b[p_l][0]
             oy_b = y_row - om_b[p_l][1]
-            lx_b, ly_b = ox_b + om_b[p_l][0], oy_b + om_b[p_l][1]
-            rx_b, ry_b = ox_b + om_b[p_r][0], oy_b + om_b[p_r][1]
+            lx_b = ox_b + om_b[p_l][0]
+            rx_b = ox_b + om_b[p_r][0]
             lines.append(f"* Block-Passive {ref_b} ({s_b}) @ ({ox_b}, {oy_b}) ori={ori_b}")
             _emit_component_instance(lines, c_b, s_b, ox_b, oy_b, ori_b)
             if lx_b > prev_rx:
@@ -1582,7 +1579,7 @@ def _compile_isolated_llc_body(
 
     # 1. Locate 3-winding center-tapped transformer (tx3_sat)
     tx_ref: str | None = None
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (_comp, sym, _info) in resolved.items():
         if sym == "tx3_sat":
             tx_ref = ref
             break
@@ -1602,7 +1599,7 @@ def _compile_isolated_llc_body(
     top_net_hint = layout_cfg.get("top")
     main_src_ref: str | None = None
     vin_net: str | None = None
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, sym, _info) in resolved.items():
         if sym != "dc_source":
             continue
         pins = comp.get("pins") or {}
@@ -1647,7 +1644,7 @@ def _compile_isolated_llc_body(
     cur_net = sw_net
     while cur_net != pri_p_net:
         found = None
-        for ref, (comp, sym, info) in resolved.items():
+        for ref, (comp, _sym, info) in resolved.items():
             if ref in claimed:
                 continue
             if str(comp.get("zone", "")).strip().lower() in ("feedback", "control", "aux"):
@@ -1674,7 +1671,7 @@ def _compile_isolated_llc_body(
     # 5. Locate parallel magnetizing inductance Lm (pri_p_net -> GND or pri_n_net)
     lm_ref: str | None = None
     lm_top_pin, lm_bot_pin = "P", "N"
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, _sym, info) in resolved.items():
         if ref in claimed or info.get("category") != "passive" or len(info["pins"]) != 2:
             continue
         p0, p1 = info["pins"][0], info["pins"][1]
@@ -1693,7 +1690,7 @@ def _compile_isolated_llc_body(
     d1_info: tuple[str, str, str] | None = None
     d2_info: tuple[str, str, str] | None = None
     vout_net: str | None = None
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, _sym, info) in resolved.items():
         if ref in claimed or info.get("category") != "diode":
             continue
         cp = comp.get("pins") or {}
@@ -1712,7 +1709,7 @@ def _compile_isolated_llc_body(
     # 7. Locate output shunts & 2-element stacks on vout_net (e.g. R_ESR+C_OUT, IP_LOAD+I_LOAD, R_LOAD)
     out_candidates: dict[str, tuple[str, str, str, str]] = {}
     stackable_cats = {"passive", "probe", "load_source"}
-    for ref, (comp, sym, info) in resolved.items():
+    for ref, (comp, _sym, info) in resolved.items():
         if ref in claimed:
             continue
         if str(comp.get("zone", "")).strip().lower() in ("feedback", "control", "aux"):
@@ -1840,7 +1837,7 @@ def _compile_isolated_llc_body(
 
     # C. Horizontal Series Resonant Tank along Y_SW (x_hb -> ... -> x_lm)
     x_cur = x_hb
-    for r_t, p_l, n_l, p_r, n_r in tank_hops:
+    for r_t, p_l, _n_l, p_r, _n_r in tank_hops:
         ct, st, it = resolved[r_t]
         ori_t = _pick_orientation(it, p_l, p_r, "horizontal")
         om_t = it["orientations"][str(ori_t)]
@@ -1848,7 +1845,7 @@ def _compile_isolated_llc_body(
         ox_t = x_next - om_t[p_l][0]
         oy_t = Y_SW - om_t[p_l][1]
         lx_t, ly_t = ox_t + om_t[p_l][0], oy_t + om_t[p_l][1]
-        rx_t, ry_t = ox_t + om_t[p_r][0], oy_t + om_t[p_r][1]
+        rx_t = ox_t + om_t[p_r][0]
         lines.append(f"* Resonant Tank {r_t} ({st}) @ ({ox_t}, {oy_t}) ori={ori_t}")
         _emit_component_instance(lines, ct, st, ox_t, oy_t, ori_t)
         lines.append(f"Wire /loc {x_cur} {Y_SW} {lx_t} {ly_t}")
@@ -1938,7 +1935,7 @@ def _compile_isolated_llc_body(
         total_h += inner_gap * (len(metas) - 1)
         y_cur_s = snap(Y_VOUT + (Y_GND - Y_VOUT - total_h) / 2)
         prev_bot: tuple[int, int] | None = None
-        for idx_s, (r_s, cs, ss_s, ori_s, om_s, p_top, p_bot, h_s) in enumerate(metas):
+        for idx_s, (r_s, cs, ss_s, ori_s, om_s, p_top, p_bot, _h_s) in enumerate(metas):
             ox_s = x_out_cur - om_s[p_top][0]
             oy_s = y_cur_s - om_s[p_top][1]
             tx_s, ty_s = ox_s + om_s[p_top][0], oy_s + om_s[p_top][1]

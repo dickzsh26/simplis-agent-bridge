@@ -69,7 +69,7 @@ def _expand_monte_carlo(mc_cfg: dict[str, Any]) -> list[dict[str, Any]]:
             for idx, signs in enumerate(itertools.product((-1.0, 1.0), repeat=len(parsed)), start=1):
                 cparams = {}
                 tags = []
-                for (k, nom, tf, _), s in zip(parsed, signs):
+                for (k, nom, tf, _), s in zip(parsed, signs, strict=True):
                     val = max(nom * 1e-3, nom * (1.0 + s * tf))
                     cparams[k] = format_eng_value(val)
                     tags.append(f"{k.split('.')[0]}{'+' if s > 0 else '-'}")
@@ -116,7 +116,7 @@ def _expand_cases(spec: dict[str, Any]) -> list[dict[str, Any]]:
         keys = list(grid.keys())
         val_lists = [grid[k] for k in keys]
         for idx, combo in enumerate(itertools.product(*val_lists), start=1):
-            params = dict(zip(keys, combo))
+            params = dict(zip(keys, combo, strict=True))
             label = ", ".join(f"{k.replace('var:', '')}={v}" for k, v in params.items())
             cases.append({"name": f"pt{idx:02d}", "label": label, "params": params, "group": "grid"})
 
@@ -214,7 +214,7 @@ def plot_mc_histogram(
     fig.patch.set_facecolor("white")
     ax_list = np.atleast_1d(axes).ravel().tolist()
 
-    for ax, (k, lbl, vals) in zip(ax_list, active):
+    for ax, (k, lbl, vals) in zip(ax_list, active, strict=False):
         st = mc_stats["metrics"][k]
         bins = min(20, max(6, int(np.sqrt(len(vals)) * 2)))
         ax.hist(vals, bins=bins, color="#3b82f6", edgecolor="white", alpha=0.82)

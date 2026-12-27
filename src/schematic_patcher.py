@@ -33,7 +33,6 @@ if __package__ in (None, ""):
 
 from src.runner import (
     DEFAULT_CONFIG_PATH,
-    PROJECT_ROOT,
     SimplisRunner,
     _patch_instance_prop_in_sx_text,
     sx_path,
@@ -43,7 +42,6 @@ from src.schematic_gen import (
     _emit_component_instance,
     _emit_gnd_at,
     _emit_term_at,
-    _sx_str,
     detect_template_bbox,
     load_pin_catalog,
     resolve_symbol,
@@ -233,14 +231,14 @@ def patch_schematic(
             lbl = str(op_spec.get("label") or net).strip()
             ana = str(op_spec.get("analysis", "tran|pop")).strip()
 
-            def _tf_probe(lines: list[str], n=net, l=lbl, a=ana) -> list[str]:
+            def _tf_probe(lines: list[str], n=net, label=lbl, a=ana) -> list[str]:
                 p_line = f".PRINT V(#{n})"
-                g_line = f'.GRAPH ":#{n}" curveLabel="{l}" persistence=0 analysis="{a}"'
+                g_line = f'.GRAPH ":#{n}" curveLabel="{label}" persistence=0 analysis="{a}"'
                 idx = len(lines) - 1 if (lines and lines[-1].strip().upper() == ".SIMULATOR DEFAULT") else len(lines)
                 if not any(ln.strip().upper() == p_line.upper() for ln in lines):
                     lines.insert(idx, p_line)
                     idx += 1
-                if not any(f'curveLabel="{l}"' in ln for ln in lines):
+                if not any(f'curveLabel="{label}"' in ln for ln in lines):
                     lines.insert(idx, g_line)
                 return lines
 

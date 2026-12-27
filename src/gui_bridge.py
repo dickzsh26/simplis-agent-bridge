@@ -31,7 +31,6 @@ if __package__ in (None, ""):
 from src.metrics import load_csv_columns
 from src.runner import (
     DEFAULT_CONFIG_PATH,
-    PROJECT_ROOT,
     SimplisRunner,
     dismiss_simetrix_dialogs,
     list_running_simetrix_pids,

@@ -151,7 +151,7 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         ac_csv = self.tmp / "bode.csv"
         with ac_csv.open("w", encoding="utf-8") as fh:
             fh.write("freq,gain_db,phase_deg\n")
-            for f, g, p in zip(freq, gain_db, phase_deg):
+            for f, g, p in zip(freq, gain_db, phase_deg, strict=True):
                 fh.write(f"{f:.6e},{g:.4f},{p:.4f}\n")
         bm = analyze_bode(ac_csv)
         self.assertIsNotNone(bm.crossover_freq_khz)
