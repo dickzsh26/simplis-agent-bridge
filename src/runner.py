@@ -366,6 +366,27 @@ def diagnose_log_text(err_text: str, dbg_text: str = "", meta: dict[str, str] | 
                 "hint": "Inspect .err and .dbg logs for the root cause.",
             }
         )
+    if (
+        meta.get("SIMPLIS_EXIT") in ("0", "0.0")
+        and meta.get("NEW_GROUPS") == ""
+        and meta.get("ENGINE_MODE") != "SIMPLIS_VENDOR_CLI_FALLBACK"
+        and not any(d["severity"] == "error" for d in diags)
+    ):
+        diags.append(
+            {
+                "severity": "error",
+                "code": "NO_NEW_GROUPS",
+                "category": "gui_runsimplis_no_output",
+                "message": (
+                    "GUI RunSIMPLIS returned exit code 0 (RUN_ERR=OK) but created 0 new data groups. "
+                    "Observed on SIMPLIS 8.40 or non-interactive/Session-0 GUI runs."
+                ),
+                "hint": (
+                    "Ensure SIMetrix GUI is running in the active interactive desktop session, or configure "
+                    "`simetrix.simplis_path` so runner.py can invoke standalone vendor CLI (`simplis.exe <deck> -f`) fallback."
+                ),
+            }
+        )
     if dbg_text and "error" in dbg_text.lower() and not diags:
         diags.append(
             {
@@ -1449,6 +1470,124 @@ def _parse_kv_file(path: Path) -> dict[str, str]:
     return kv
 
 
+def _simetrix_supports_no_history(version_str: str) -> bool:
+    """Return True for SIMetrix >= 9.0 (or unknown); False for 8.x where `/noHistory` may be unsupported."""
+    m = re.match(r"^\s*(\d+)(?:\.(\d+))?", str(version_str or ""))
+    if not m:
+        return True
+    return int(m.group(1)) >= 9
+
+
+def _parse_simplis_t2_to_csv(
+    t2_path: Path | str,
+    csv_out: Path | str,
+    signal_aliases: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Parse a native SIMPLIS ASCII `.t2` transient table into a standard headered CSV.
+
+    Handles the verified SIMPLIS `.t2` format:
+      $$$ <id> <n_pts> <n_vars> simplis DATA FOR PLOTTING ...
+      INPUT FILE: ...
+      Transient Analysis
+      <n_pts> DATA PTS
+      <n_vars> VARIABLES
+      0   TIME
+      1   V(1)
+      ...
+      <blank line>
+      <data floats (wrapped across lines when >~4 cols)>
+
+    Preserves non-decreasing duplicate switching-edge timestamps (rejects backward time jumps).
+    """
+    src = Path(t2_path)
+    if not src.is_file():
+        raise FileNotFoundError(f"SIMPLIS .t2 file not found: {src}")
+
+    raw_lines = src.read_text(encoding="utf-8", errors="replace").splitlines()
+    if not raw_lines:
+        raise ValueError(f"Empty SIMPLIS .t2 file: {src}")
+
+    # Parse `<N> VARIABLES` header and indexed column declarations (`0 TIME`, `1 V(...)`, ...)
+    n_vars: int | None = None
+    col_names: list[str] = []
+    data_start_idx = 0
+    for idx, line in enumerate(raw_lines):
+        s = line.strip()
+        m_vars = re.match(r"^(\d+)\s+VARIABLES\b", s, re.I)
+        if m_vars:
+            n_vars = int(m_vars.group(1))
+            expected_cols = n_vars + 1
+            j = idx + 1
+            while j < len(raw_lines) and len(col_names) < expected_cols:
+                cs = raw_lines[j].strip()
+                j += 1
+                if not cs:
+                    continue
+                m_col = re.match(r"^(\d+)\s+(\S+)$", cs)
+                if m_col:
+                    col_names.append(m_col.group(2))
+            data_start_idx = j
+            break
+
+    if not col_names or len(col_names) < 2:
+        raise ValueError(f"Could not parse SIMPLIS .t2 variable table in {src}")
+    n_cols = len(col_names)
+
+    # Parse wrapped numeric data rows (each row has exactly n_cols floats)
+    rows: list[list[float]] = []
+    buf: list[float] = []
+    prev_t: float | None = None
+    for line in raw_lines[data_start_idx:]:
+        s = line.strip()
+        if not s or s.startswith("$$$"):
+            continue
+        for tok in s.split():
+            try:
+                buf.append(float(tok))
+            except ValueError:
+                continue
+            if len(buf) == n_cols:
+                t_val = buf[0]
+                if prev_t is not None and t_val < prev_t - 1e-15:
+                    raise ValueError(f"Backward timestamp in .t2: {t_val} < {prev_t}")
+                prev_t = t_val
+                rows.append(buf)
+                buf = []
+
+    if not rows:
+        raise ValueError(f"No numeric waveform rows parsed from {src}")
+
+    # Map column headers: normalize TIME -> time, and apply optional label aliases
+    rev_alias: dict[str, str] = {}
+    for lbl, vec in (signal_aliases or {}).items():
+        v_clean = vec.strip()
+        rev_alias[v_clean.lower()] = lbl
+        rev_alias[f"v({v_clean})".lower()] = lbl
+        rev_alias[f"v(#{v_clean.lstrip('#')})".lower()] = lbl
+        rev_alias[f"i({v_clean})".lower()] = lbl
+
+    out_headers: list[str] = []
+    seen_h: set[str] = set()
+    for c_i, cname in enumerate(col_names):
+        if c_i == 0 and cname.upper() in ("TIME", "T"):
+            h = "time"
+        else:
+            h = rev_alias.get(cname.lower(), cname)
+        if h in seen_h:
+            h = f"{h}_{c_i}"
+        seen_h.add(h)
+        out_headers.append(h)
+
+    dst = Path(csv_out)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with dst.open("w", encoding="utf-8", newline="") as fh:
+        fh.write(",".join(out_headers) + "\n")
+        for r in rows:
+            fh.write(",".join(f"{v:.10g}" for v in r) + "\n")
+
+    return {"ok": True, "csv_path": str(dst.resolve()), "num_points": len(rows), "columns": out_headers}
+
+
 class SimplisRunner:
     """Executes isolated SIMPLIS simulations via a running SIMetrix (<= 9.1) GUI."""
 
@@ -1457,6 +1596,20 @@ class SimplisRunner:
         self.config = load_config(self.config_path)
         self.simetrix_exe = self.config["simetrix"]["exe_path"]
         self.sxcommand_exe = self.config["simetrix"].get("sxcommand_path")
+        self.simplis_exe = self.config["simetrix"].get("simplis_path")
+        if not self.simplis_exe:
+            bin_dir = Path(self.simetrix_exe).parent
+            install_root = Path(self.config["simetrix"].get("install_root") or bin_dir.parent)
+            for cand in (
+                bin_dir / "simplis.exe",
+                bin_dir / "SIMPLIS.exe",
+                install_root / "bin" / "simplis.exe",
+                install_root / "bin64" / "simplis.exe",
+            ):
+                if cand.is_file():
+                    self.simplis_exe = str(cand)
+                    break
+        self.simetrix_version = str(self.config["simetrix"].get("version", ""))
         self.delivery_method = self.config["command_delivery"]["preferred_method"]
         self.instance_policy = self.config["license"].get("instance_policy", "gui_reuse_only")
         self.default_timeout_s = float(self.config.get("runtime", {}).get("default_timeout_s", 120))
@@ -1482,9 +1635,27 @@ class SimplisRunner:
             try:
                 self.dispatch_script(ping_scr, timeout_s=4.0)
                 if not self._wait_flag(ping_flag, timeout_s=4.0, auto_dismiss_dialogs=True):
+                    session_hint = ""
+                    if sys.platform == "win32":
+                        try:
+                            cur_sid = ctypes.c_ulong(0)
+                            ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(cur_sid))
+                            gui_sids = []
+                            for gp in pids:
+                                gs = ctypes.c_ulong(0)
+                                if ctypes.windll.kernel32.ProcessIdToSessionId(int(gp), ctypes.byref(gs)):
+                                    gui_sids.append(int(gs.value))
+                            if any(s == 0 or s != int(cur_sid.value) for s in gui_sids):
+                                session_hint = (
+                                    f" Detected Windows session mismatch (caller Session={cur_sid.value}, "
+                                    f"SIMetrix GUI Session(s)={gui_sids}); reusing a hidden Session-0 / cross-WMI "
+                                    "GUI instance is blocked by Windows Window Station isolation."
+                                )
+                        except Exception:
+                            pass
                     raise RuntimeError(
                         "SIMetrix GUI process is running but did not respond within 4s. "
-                        "A modal dialog (e.g. Save/Exit prompt) may be blocking the GUI."
+                        "A modal dialog (e.g. Save/Exit prompt) may be blocking the GUI." + session_hint
                     )
             finally:
                 ping_flag.unlink(missing_ok=True)
@@ -1731,6 +1902,7 @@ class SimplisRunner:
                 input_net_path=sx_path(patched_net_path),
                 deck_path=sx_path(deck_path),
                 fresh_switch="/fresh" if fresh else "",
+                no_history_switch="/noHistory" if _simetrix_supports_no_history(self.simetrix_version) else "",
                 export_blocks=export_blocks,
                 meta_path=sx_path(sim_meta),
                 vec_dump_blocks=vec_dump_blocks,
@@ -2362,6 +2534,42 @@ class SimplisRunner:
         tran_csv_out = str(tran_csv) if tran_csv and tran_csv.is_file() and tran_csv.stat().st_size > 0 else None
         sub_csv_out = str(sub_tran_csv) if sub_tran_csv and sub_tran_csv.is_file() and sub_tran_csv.stat().st_size > 0 else None
         pop_csv_out = str(pop_csv) if pop_csv and pop_csv.is_file() and pop_csv.stat().st_size > 0 else None
+
+        # Vendor CLI fallback: if GUI RunSIMPLIS exited 0 with empty NEW_GROUPS (observed on SIMPLIS 8.40 /
+        # background WMI GUI sessions), invoke `simplis.exe <deck> -f` directly and parse native `.t2` -> CSV.
+        if (
+            exit_code == 0
+            and not (ac_csv_out or tran_csv_out or pop_csv_out)
+            and meta.get("NEW_GROUPS", "") == ""
+            and deck_path.is_file()
+            and self.simplis_exe
+            and Path(self.simplis_exe).is_file()
+        ):
+            try:
+                cli_timeout = max(15.0, timeout_s - (time.monotonic() - t0))
+                cli_proc = subprocess.run(
+                    [self.simplis_exe, str(deck_path), "-f"],
+                    cwd=str(job_dir),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=cli_timeout,
+                )
+                t2_file = Path(f"{deck_path}.t2")
+                if cli_proc.returncode == 0 and t2_file.is_file() and t2_file.stat().st_size > 0 and tran_csv is not None:
+                    sig_aliases = tran_signals if tran_signals is not None else probes.tran_vectors
+                    _parse_simplis_t2_to_csv(t2_file, tran_csv, signal_aliases=sig_aliases)
+                    tran_csv_out = str(tran_csv)
+                    meta["ENGINE_MODE"] = "SIMPLIS_VENDOR_CLI_FALLBACK"
+                    diags = [d for d in diags if d.get("code") != "NO_NEW_GROUPS"]
+                    errors = [d["message"] for d in diags if d["severity"] == "error"]
+                    warnings.append(
+                        "GUI RunSIMPLIS returned exit code 0 with 0 new data groups; "
+                        "recovered transient waveforms via standalone vendor CLI (`simplis.exe <deck> -f` + `.t2` parser)."
+                    )
+            except Exception as cli_exc:
+                warnings.append(f"Standalone simplis.exe CLI fallback failed: {cli_exc}")
 
         ok = (exit_code == 0) and (not errors) and (bool(ac_csv_out) or bool(tran_csv_out) or bool(pop_csv_out))
         status = "OK" if ok else "SIMPLIS_ERROR"

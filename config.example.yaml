@@ -2,6 +2,7 @@
 simetrix:
   exe_path: '<SIMETRIX_INSTALL>\bin64\SIMetrix.exe'
   sxcommand_path: '<SIMETRIX_INSTALL>\bin64\SxCommand.exe'
+  simplis_path: '<SIMETRIX_INSTALL>\bin\simplis.exe'
   install_root: '<SIMETRIX_INSTALL>'
   docs_dir: '<SIMETRIX_INSTALL>\support\docs'
   product_name: 'SIMetrix/SIMPLIS'

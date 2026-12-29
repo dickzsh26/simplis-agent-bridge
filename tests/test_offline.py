@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 from src import mcp_server
 from src.auto_tune import auto_tune_compensator, format_eng_value, parse_eng_value, snap_to_e24
 from src.design_calc import check_acot_stability, check_pcm_slope, size_boost, size_buck, size_llc, synthesize_compensator
+from src.env_probe import _build_rc_probe_script
 from src.gui_bridge import validate_script_safety
 from src.jobs import JobManager
 from src.library_index import expand_bilingual_query
@@ -34,8 +35,10 @@ from src.runner import (
     _extract_child_component_paths,
     _infer_pop_warmup_tran,
     _parse_eng_number,
+    _parse_simplis_t2_to_csv,
     _parse_spice_op_from_list,
     _rewrite_child_component_paths,
+    _simetrix_supports_no_history,
     diagnose_log_text,
     lint_schematic,
     prepare_simplis_netlist,
@@ -78,6 +81,7 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
             input_net_path="a.net",
             deck_path="a.deck",
             fresh_switch="/fresh",
+            no_history_switch="/noHistory",
             export_blocks="",
             meta_path="m.txt",
             vec_dump_blocks="",
@@ -89,6 +93,7 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
             input_net_path="a.net",
             deck_path="a.deck",
             fresh_switch="",
+            no_history_switch="",
             export_blocks="",
             meta_path="m.txt",
             vec_dump_blocks="",
@@ -96,6 +101,9 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         )
         self.assertIn("RunSIMPLIS /noerr /fresh /noHistory", rendered_fresh)
         self.assertNotIn("/fresh", rendered_snap)
+        self.assertNotIn("/noHistory", rendered_snap)
+        self.assertTrue(_simetrix_supports_no_history("9.10a"))
+        self.assertFalse(_simetrix_supports_no_history("8.40g"))
 
     def test_static_linter_and_var_resolution(self) -> None:
         child = self.tmp / "sub.sxcmp"
@@ -562,6 +570,51 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         self.assertTrue(tdiff2["ok"] and tdiff2["changed"] and tdiff2["analyses_changed"])
         self.assertIn("R1", tdiff2["component_symbol_changes"])
         self.assertFalse(diff_topologies(s1, self.tmp / "nonexistent.sxsch")["ok"])
+
+    def test_qa_ahb_regressions_env_probe_t2_parser_and_no_groups_diag(self) -> None:
+        # 1. env_probe RC script must diff _before_grps vs _after_grps and exclude 'global' (never _grps[0])
+        rc_scr = _build_rc_probe_script(
+            self.tmp / "rc.deck",
+            self.tmp / "rc.pre",
+            self.tmp / "rc.csv",
+            self.tmp / "rc.txt",
+            self.tmp / "rc_meta.txt",
+            self.tmp / "rc.done",
+        )
+        self.assertIn("Let _before_grps = Groups()", rc_scr)
+        self.assertIn("if _g <> 'global' then", rc_scr)
+        self.assertNotIn("_grps[0]", rc_scr)
+
+        # 2. _parse_simplis_t2_to_csv handles real SIMPLIS `.t2` format (wrapped rows & duplicate switching timestamps)
+        t2_file = self.tmp / "sample.t2"
+        t2_file.write_text(
+            "$$$ 1    4 2    simplis  DATA FOR PLOTTING,  Tue Dec 29 17:50:02 2026\n"
+            "INPUT FILE: sample.deck\n"
+            "Transient Analysis\n"
+            "4 DATA PTS\n"
+            "2 VARIABLES\n"
+            "0   TIME\n"
+            "1   V(#VOUT)\n"
+            "2   I(V$IPROBE4)\n"
+            "\n"
+            "   0.000000e+00   0.000000e+00\n"
+            "   1.000000e-01\n"
+            "   1.000000e-06   3.160000e+00   1.200000e+00\n"
+            "   1.000000e-06   3.160000e+00   1.500000e+00\n"
+            "   1.000000e-05   5.000000e+00   0.000000e+00\n",
+            encoding="utf-8",
+        )
+        out_csv = self.tmp / "from_t2.csv"
+        parsed = _parse_simplis_t2_to_csv(t2_file, out_csv, signal_aliases={"VOUT": "#VOUT", "ILM": "V$IPROBE4"})
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["num_points"], 4)
+        self.assertEqual(parsed["columns"], ["time", "VOUT", "ILM"])
+        tm = analyze_transient(out_csv)
+        self.assertAlmostEqual(tm.vout_max_v, 5.0, delta=0.01)
+
+        # 3. diagnose_log_text flags GUI RunSIMPLIS exit=0 with empty NEW_GROUPS
+        no_grp_diags = diagnose_log_text("", "", {"SIMPLIS_EXIT": "0", "RUN_ERR": "OK", "NEW_GROUPS": ""})
+        self.assertTrue(any(d["category"] == "gui_runsimplis_no_output" for d in no_grp_diags))
 
     def test_mcp_server_registers_30_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())

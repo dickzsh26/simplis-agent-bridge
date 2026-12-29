@@ -129,6 +129,10 @@ def find_simetrix_install(explicit_path: str | None = None) -> dict[str, Any]:
     bin_dir = exe.parent
     install_root = bin_dir.parent if bin_dir.name.lower() in ("bin64", "bin") else bin_dir
     sxcommand = bin_dir / "SxCommand.exe"
+    simplis_bin = next(
+        (p for p in (bin_dir / "simplis.exe", bin_dir / "SIMPLIS.exe", install_root / "bin64" / "simplis.exe", install_root / "bin" / "simplis.exe") if p.is_file()),
+        None,
+    )
     docs_dir = install_root / "support" / "docs"
 
     ps_ver = _run_ps(
@@ -147,6 +151,7 @@ def find_simetrix_install(explicit_path: str | None = None) -> dict[str, Any]:
         "found": True,
         "simetrix_exe": str(exe),
         "sxcommand_exe": str(sxcommand) if sxcommand.is_file() else None,
+        "simplis_exe": str(simplis_bin) if simplis_bin is not None else None,
         "install_root": str(install_root),
         "docs_dir": str(docs_dir) if docs_dir.is_dir() else None,
         "version_info": ver_info,
@@ -155,11 +160,11 @@ def find_simetrix_install(explicit_path: str | None = None) -> dict[str, Any]:
 
 
 def list_running_simetrix() -> list[dict[str, Any]]:
-    """Return running SIMetrix.exe processes (PID, path, window title)."""
+    """Return running SIMetrix.exe processes (PID, SessionId, path, window title)."""
     ps_out = _run_ps(
         r"""
         $procs = @(Get-Process -Name "SIMetrix" -ErrorAction SilentlyContinue |
-            Select-Object Id, ProcessName, Path, MainWindowTitle)
+            Select-Object Id, SessionId, ProcessName, Path, MainWindowTitle)
         if ($procs.Count -eq 0) { "[]" } else { $procs | ConvertTo-Json -Compress }
         """
     )
@@ -420,6 +425,88 @@ def _parse_exported_waveform(path: Path) -> tuple[list[float], list[float], str]
     return xs, ys, "whitespace_txt"
 
 
+def _build_rc_probe_script(
+    raw_deck: Path,
+    pp_deck: Path,
+    csv_out: Path,
+    txt_out: Path,
+    meta_out: Path,
+    done_file: Path,
+) -> str:
+    """Build the Phase-0 RC probe `.sxscr` script with pre/post `Groups()` diffing (never picks `global`)."""
+    script_lines = [
+        "* Phase 0 SIMPLIS run + waveform export smoke test",
+        "Set precision = 10",
+        "Let _before_grps = Groups()",
+        f'PreProcessNetlist /noerr /simulator SIMPLIS "{_sx_path(raw_deck)}" "{_sx_path(pp_deck)}"',
+        "Let _pp_err = GetLastError()",
+        f'RunSIMPLIS /noerr /fresh "{_sx_path(pp_deck)}"',
+        "Let _run_err = GetLastError()",
+        "Let _exit_code = GetSIMPLISExitCode()",
+        "Let _after_grps = Groups()",
+        "* Identify newly created non-global simulation group (prefers one containing '#VOUT')",
+        "Let _grp = ''",
+        "Let _new_grps_str = ''",
+        "for _i = 0 to Length(_after_grps)-1",
+        "  Let _g = _after_grps[_i]",
+        "  if _g <> 'global' then",
+        "    Let _is_old = 0",
+        "    for _j = 0 to Length(_before_grps)-1",
+        "      if _before_grps[_j] = _g then",
+        "        Let _is_old = 1",
+        "      endif",
+        "    next _j",
+        "    if _is_old = 0 then",
+        "      if _new_grps_str <> '' then",
+        "        Let _new_grps_str = _new_grps_str & ','",
+        "      endif",
+        "      Let _new_grps_str = _new_grps_str & _g",
+        "      Let _cand_w = Vec('#VOUT', _g)",
+        "      if Length(_cand_w) > 0 then",
+        "        Let _grp = _g",
+        "      elseif _grp = '' then",
+        "        Let _grp = _g",
+        "      endif",
+        "    endif",
+        "  endif",
+        "next _i",
+        "Let _vstr = ''",
+        "Let _wlen = 0",
+        "Let _csv_err = 'NO_NEW_GROUP'",
+        "Let _txt_err = 'NO_NEW_GROUP'",
+        "if _grp <> '' then",
+        "  SetGroup {_grp}",
+        "  Let _vecs = VectorsInGroup(_grp)",
+        "  for _i = 0 to Length(_vecs)-1",
+        "    if _i > 0 then",
+        "      Let _vstr = _vstr & ','",
+        "    endif",
+        "    Let _vstr = _vstr & _vecs[_i]",
+        "  next _i",
+        "  Let _w = Vec('#VOUT', _grp)",
+        "  Let _wlen = Length(_w)",
+        # Export #VOUT using /csv <path> and /file <path> (note: /csv takes filename directly!)
+        f'  Show /noerr /force /names "VOUT" /csv "{_sx_path(csv_out)}" Vec(\'#VOUT\', _grp)',
+        "  Let _csv_err = GetLastError()",
+        f'  Show /noerr /force /names "VOUT" /file "{_sx_path(txt_out)}" Vec(\'#VOUT\', _grp)',
+        "  Let _txt_err = GetLastError()",
+        "endif",
+        "Let _m = MakeString(9)",
+        "Let _m[0] = 'PP_ERR=' & _pp_err",
+        "Let _m[1] = 'RUN_ERR=' & _run_err",
+        "Let _m[2] = 'SIMPLIS_EXIT=' & _exit_code",
+        "Let _m[3] = 'NEW_GROUPS=' & _new_grps_str",
+        "Let _m[4] = 'GROUP=' & _grp",
+        "Let _m[5] = 'VECS=' & _vstr",
+        "Let _m[6] = 'WLEN=' & _wlen",
+        "Let _m[7] = 'CSV_ERR=' & _csv_err",
+        "Let _m[8] = 'TXT_ERR=' & _txt_err",
+        f'Show /plain /force /file "{_sx_path(meta_out)}" _m',
+        f'Show /plain /force /file "{_sx_path(done_file)}" \'SIM_DONE\'',
+    ]
+    return "\n".join(script_lines) + "\n"
+
+
 def probe_simplis_sim_and_export(
     delivery_method: str,
     simetrix_exe: str,
@@ -459,45 +546,10 @@ def probe_simplis_sim_and_export(
         encoding="ascii",
     )
 
-    script_lines = [
-        "* Phase 0 SIMPLIS run + waveform export smoke test",
-        "Set precision = 10",
-        f"PreProcessNetlist /noerr /simulator SIMPLIS \"{_sx_path(raw_deck)}\" \"{_sx_path(pp_deck)}\"",
-        "Let _pp_err = GetLastError()",
-        f"RunSIMPLIS /noerr /fresh \"{_sx_path(pp_deck)}\"",
-        "Let _run_err = GetLastError()",
-        "Let _exit_code = GetSIMPLISExitCode()",
-        "Let _grps = Groups()",
-        "Let _grp = _grps[0]",
-        "SetGroup {_grp}",
-        "Let _vecs = VectorsInGroup(_grp)",
-        "Let _vstr = ''",
-        "for _i = 0 to Length(_vecs)-1",
-        "  if _i > 0 then",
-        "    Let _vstr = _vstr & ','",
-        "  endif",
-        "  Let _vstr = _vstr & _vecs[_i]",
-        "next _i",
-        "Let _w = Vec('#VOUT', _grp)",
-        "Let _wlen = Length(_w)",
-        # Export #VOUT using /csv <path> and /file <path> (note: /csv takes filename directly!)
-        f"Show /noerr /force /names \"VOUT\" /csv \"{_sx_path(csv_out)}\" Vec('#VOUT', _grp)",
-        "Let _csv_err = GetLastError()",
-        f"Show /noerr /force /names \"VOUT\" /file \"{_sx_path(txt_out)}\" Vec('#VOUT', _grp)",
-        "Let _txt_err = GetLastError()",
-        "Let _m = MakeString(8)",
-        "Let _m[0] = 'PP_ERR=' & _pp_err",
-        "Let _m[1] = 'RUN_ERR=' & _run_err",
-        "Let _m[2] = 'SIMPLIS_EXIT=' & _exit_code",
-        "Let _m[3] = 'GROUP=' & _grp",
-        "Let _m[4] = 'VECS=' & _vstr",
-        "Let _m[5] = 'WLEN=' & _wlen",
-        "Let _m[6] = 'CSV_ERR=' & _csv_err",
-        "Let _m[7] = 'TXT_ERR=' & _txt_err",
-        f"Show /plain /force /file \"{_sx_path(meta_out)}\" _m",
-        f"Show /plain /force /file \"{_sx_path(done_file)}\" 'SIM_DONE'",
-    ]
-    script_file.write_text("\n".join(script_lines) + "\n", encoding="ascii")
+    script_file.write_text(
+        _build_rc_probe_script(raw_deck, pp_deck, csv_out, txt_out, meta_out, done_file),
+        encoding="ascii",
+    )
 
     dispatch_script(delivery_method, simetrix_exe, sxcommand_exe, script_file, timeout_s=timeout_s)
     if not wait_for_file(done_file, timeout_s=timeout_s):
@@ -576,6 +628,7 @@ def write_config(
         "simetrix": {
             "exe_path": install_info["simetrix_exe"],
             "sxcommand_path": install_info.get("sxcommand_exe"),
+            "simplis_path": install_info.get("simplis_exe"),
             "install_root": install_info.get("install_root"),
             "docs_dir": install_info.get("docs_dir"),
             "product_name": lic_info.get("product_name", ""),

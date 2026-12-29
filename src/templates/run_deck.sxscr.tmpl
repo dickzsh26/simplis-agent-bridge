@@ -4,7 +4,7 @@ Set precision = 12
 Let _before_grps = Groups()
 PreProcessNetlist /noerr /simulator SIMPLIS {pp_params_clause} "{input_net_path}" "{deck_path}"
 Let _pp_err = GetLastError()
-RunSIMPLIS /noerr {fresh_switch} /noHistory "{deck_path}"
+RunSIMPLIS /noerr {fresh_switch} {no_history_switch} "{deck_path}"
 Let _run_err = GetLastError()
 Let _exit_code = GetSIMPLISExitCode()
 Let _after_grps = Groups()
