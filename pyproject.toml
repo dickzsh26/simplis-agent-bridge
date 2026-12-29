@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simplis-agent-bridge"
+version = "0.5.0"
+description = "Local AI Agent automation, first-principles power design & S/Z/FRA stability analysis, GUI window governance, dual SIMPLIS/SPICE simulation, closed-loop auto-tuning, Monte Carlo sweep, deterministic schematic generation, and hierarchical .sxcmp component builder/WYSIWYG editor toolchain + 30-tool FastMCP Server for commercial SIMetrix / SIMPLIS (<= 9.1)."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "dickzsh26" },
+]
+keywords = ["simplis", "simetrix", "power-electronics", "mcp", "ai-agent", "circuit-simulation", "eda"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
+dependencies = [
+    "pyyaml>=6.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "fastmcp>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+simplis-mcp = "src.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# Focused bug-hunting rules: Pyflakes (F), flake8-bugbear (B), statement/syntax errors (E7, E9)
+select = ["F", "B", "E7", "E9"]

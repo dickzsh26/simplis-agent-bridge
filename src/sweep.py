@@ -11,10 +11,12 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import random
 import sys
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import matplotlib
 
@@ -27,6 +29,7 @@ import yaml
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.auto_tune import format_eng_value, parse_eng_value
 from src.metrics import (
     BodeMetrics,
     TransientMetrics,
@@ -41,8 +44,71 @@ from src.metrics import (
 from src.runner import DEFAULT_CONFIG_PATH, PROJECT_ROOT, SimplisRunner
 
 
+def _expand_monte_carlo(mc_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Expand a `monte_carlo` YAML block into nominal, worst-case corners, and random tolerance samples."""
+    tols: dict[str, dict[str, Any]] = mc_cfg.get("tolerances") or {}
+    if not tols:
+        return []
+
+    parsed: list[tuple[str, float, float, str]] = []
+    for k, cfg in tols.items():
+        nom = parse_eng_value(cfg["nominal"])
+        tol_frac = float(cfg.get("tol_pct", 5.0)) / 100.0
+        dist = str(cfg.get("dist", "gaussian")).strip().lower()
+        parsed.append((k, nom, tol_frac, dist))
+
+    cases: list[dict[str, Any]] = []
+    if bool(mc_cfg.get("include_nominal", True)):
+        nom_params = {k: format_eng_value(nom) for k, nom, _, _ in parsed}
+        lbl = ", ".join(f"{k.replace('var:', '')}={v}" for k, v in nom_params.items())
+        cases.append({"name": "mc_nom", "label": f"Nominal ({lbl})", "params": nom_params, "group": "nominal"})
+
+    if bool(mc_cfg.get("worst_case_corners", False)):
+        if len(parsed) <= 4:
+            # Full 2^k extreme corner combinations (<= 16 runs)
+            for idx, signs in enumerate(itertools.product((-1.0, 1.0), repeat=len(parsed)), start=1):
+                cparams = {}
+                tags = []
+                for (k, nom, tf, _), s in zip(parsed, signs, strict=True):
+                    val = max(nom * 1e-3, nom * (1.0 + s * tf))
+                    cparams[k] = format_eng_value(val)
+                    tags.append(f"{k.split('.')[0]}{'+' if s > 0 else '-'}")
+                cases.append(
+                    {
+                        "name": f"wc_{idx:02d}",
+                        "label": "WC " + " ".join(tags),
+                        "params": cparams,
+                        "group": "worst_case",
+                    }
+                )
+        else:
+            # All-low, all-high, and per-parameter min/max extremes
+            for tag, s in (("wc_all_low", -1.0), ("wc_all_high", 1.0)):
+                cparams = {k: format_eng_value(max(nom * 1e-3, nom * (1.0 + s * tf))) for k, nom, tf, _ in parsed}
+                cases.append({"name": tag, "label": tag, "params": cparams, "group": "worst_case"})
+
+    num_runs = int(mc_cfg.get("num_runs", 0))
+    rng = random.Random(mc_cfg.get("seed", 42))
+    for i in range(1, num_runs + 1):
+        cparams = {}
+        for k, nom, tf, dist in parsed:
+            if dist == "uniform":
+                factor = rng.uniform(1.0 - tf, 1.0 + tf)
+            else:
+                # Standard engineering convention: tol_pct = 3*sigma, clipped to +/-3.5*sigma
+                sigma = tf / 3.0
+                delta = max(-3.5 * sigma, min(3.5 * sigma, rng.gauss(0.0, sigma)))
+                factor = 1.0 + delta
+            val = max(nom * 1e-3, nom * factor)
+            cparams[k] = format_eng_value(val)
+        lbl = ", ".join(f"{k.replace('var:', '')}={v}" for k, v in cparams.items())
+        cases.append({"name": f"mc_{i:03d}", "label": lbl, "params": cparams, "group": "monte_carlo"})
+
+    return cases
+
+
 def _expand_cases(spec: dict[str, Any]) -> list[dict[str, Any]]:
-    """Expand `grid` (Cartesian product) and/or `corners` into concrete run cases."""
+    """Expand `grid` (Cartesian product), `corners`, and/or `monte_carlo` into concrete run cases."""
     cases: list[dict[str, Any]] = []
 
     grid: dict[str, list[Any]] = spec.get("grid") or {}
@@ -50,20 +116,125 @@ def _expand_cases(spec: dict[str, Any]) -> list[dict[str, Any]]:
         keys = list(grid.keys())
         val_lists = [grid[k] for k in keys]
         for idx, combo in enumerate(itertools.product(*val_lists), start=1):
-            params = dict(zip(keys, combo))
+            params = dict(zip(keys, combo, strict=True))
             label = ", ".join(f"{k.replace('var:', '')}={v}" for k, v in params.items())
-            cases.append({"name": f"pt{idx:02d}", "label": label, "params": params})
+            cases.append({"name": f"pt{idx:02d}", "label": label, "params": params, "group": "grid"})
 
     corners: list[dict[str, Any]] = spec.get("corners") or []
     for idx, c in enumerate(corners, start=1):
         cname = str(c.get("name") or f"corner{idx:02d}")
         cparams = dict(c.get("params") or {})
         label = str(c.get("label") or ", ".join(f"{k.replace('var:', '')}={v}" for k, v in cparams.items()))
-        cases.append({"name": cname, "label": label, "params": cparams})
+        cases.append({"name": cname, "label": label, "params": cparams, "group": "corner"})
+
+    mc_cfg = spec.get("monte_carlo")
+    if mc_cfg:
+        cases.extend(_expand_monte_carlo(mc_cfg))
 
     if not cases:
-        cases.append({"name": "baseline", "label": "baseline", "params": {}})
+        cases.append({"name": "baseline", "label": "baseline", "params": {}, "group": "baseline"})
     return cases
+
+
+def compute_mc_statistics(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute yield, mean, std, min, max, percentiles, and +-3sigma statistics across sweep/MC entries."""
+    total = len(entries)
+    sim_ok_entries = [e for e in entries if e.get("sim_ok")]
+    spec_pass_cnt = sum(1 for e in sim_ok_entries if e.get("spec_pass"))
+    yield_pct = round(100.0 * spec_pass_cnt / total, 2) if total > 0 else 0.0
+
+    extractors: dict[str, Callable[[dict[str, Any]], float | None]] = {
+        "fc_khz": lambda e: (e.get("bode") or {}).get("crossover_freq_khz"),
+        "pm_deg": lambda e: (e.get("bode") or {}).get("phase_margin_deg"),
+        "gm_db": lambda e: (e.get("bode") or {}).get("gain_margin_db"),
+        "vout_mean_v": lambda e: (e.get("transient") or {}).get("vout_mean_v"),
+        "ripple_vpp_mv": lambda e: (e.get("transient") or {}).get("ripple_vpp_mv"),
+        "undershoot_mv": lambda e: (e.get("transient") or {}).get("undershoot_mv"),
+        "overshoot_mv": lambda e: (e.get("transient") or {}).get("overshoot_mv"),
+    }
+
+    metrics_stats: dict[str, dict[str, float]] = {}
+    for mname, fn in extractors.items():
+        vals = [float(v) for e in sim_ok_entries if (v := fn(e)) is not None and np.isfinite(float(v))]
+        if len(vals) < 2:
+            continue
+        arr = np.asarray(vals, dtype=np.float64)
+        mu = float(np.mean(arr))
+        sd = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
+        metrics_stats[mname] = {
+            "count": int(len(arr)),
+            "mean": round(mu, 4),
+            "std": round(sd, 4),
+            "min": round(float(np.min(arr)), 4),
+            "max": round(float(np.max(arr)), 4),
+            "p05": round(float(np.percentile(arr, 5)), 4),
+            "p50": round(float(np.percentile(arr, 50)), 4),
+            "p95": round(float(np.percentile(arr, 95)), 4),
+            "minus_3sigma": round(mu - 3.0 * sd, 4),
+            "plus_3sigma": round(mu + 3.0 * sd, 4),
+        }
+
+    return {
+        "total_runs": total,
+        "sim_pass_count": len(sim_ok_entries),
+        "spec_pass_count": spec_pass_cnt,
+        "yield_pct": yield_pct,
+        "metrics": metrics_stats,
+    }
+
+
+def plot_mc_histogram(
+    entries: list[dict[str, Any]],
+    out_png: Path,
+    mc_stats: dict[str, Any],
+    title: str = "Monte Carlo / Tolerance Distribution",
+) -> Path | None:
+    """Plot distribution histograms with mean and +-3sigma markers for populated metrics."""
+    label_map = {
+        "pm_deg": ("Phase Margin (°)", lambda e: (e.get("bode") or {}).get("phase_margin_deg")),
+        "fc_khz": ("Crossover fc (kHz)", lambda e: (e.get("bode") or {}).get("crossover_freq_khz")),
+        "ripple_vpp_mv": ("Output Ripple Vpp (mV)", lambda e: (e.get("transient") or {}).get("ripple_vpp_mv")),
+        "undershoot_mv": ("Load-Step Undershoot (mV)", lambda e: (e.get("transient") or {}).get("undershoot_mv")),
+        "vout_mean_v": ("Vout Mean (V)", lambda e: (e.get("transient") or {}).get("vout_mean_v")),
+    }
+    sim_ok = [e for e in entries if e.get("sim_ok")]
+    active = []
+    for k, (lbl, fn) in label_map.items():
+        if k in (mc_stats.get("metrics") or {}):
+            vals = [float(v) for e in sim_ok if (v := fn(e)) is not None and np.isfinite(float(v))]
+            if len(vals) >= 3:
+                active.append((k, lbl, np.asarray(vals, dtype=np.float64)))
+    active = active[:4]
+    if not active:
+        return None
+
+    ncols = 2 if len(active) > 1 else 1
+    nrows = (len(active) + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.0 * ncols, 3.6 * nrows), dpi=160)
+    fig.patch.set_facecolor("white")
+    ax_list = np.atleast_1d(axes).ravel().tolist()
+
+    for ax, (k, lbl, vals) in zip(ax_list, active, strict=False):
+        st = mc_stats["metrics"][k]
+        bins = min(20, max(6, int(np.sqrt(len(vals)) * 2)))
+        ax.hist(vals, bins=bins, color="#3b82f6", edgecolor="white", alpha=0.82)
+        ax.axvline(st["mean"], color="#0f172a", linestyle="-", linewidth=1.6, label=f"Mean={st['mean']:.2f}")
+        ax.axvline(st["minus_3sigma"], color="#dc2626", linestyle="--", linewidth=1.2, label=f"±3σ=[{st['minus_3sigma']:.2f}, {st['plus_3sigma']:.2f}]")
+        ax.axvline(st["plus_3sigma"], color="#dc2626", linestyle="--", linewidth=1.2)
+        ax.set_xlabel(lbl, fontsize=9.5)
+        ax.set_ylabel("Count", fontsize=9)
+        ax.grid(True, alpha=0.25)
+        ax.legend(loc="best", fontsize=7.5)
+
+    for ax in ax_list[len(active) :]:
+        ax.set_visible(False)
+
+    fig.suptitle(f"{title} (Yield: {mc_stats['yield_pct']:.1f}% | N={mc_stats['sim_pass_count']})", fontsize=11.5, fontweight="bold")
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    plt.tight_layout()
+    fig.savefig(out_png, dpi=160)
+    plt.close(fig)
+    return out_png
 
 
 def _split_params(raw_params: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
@@ -176,7 +347,12 @@ def plot_bode_overlay(entries: list[dict[str, Any]], out_png: Path, title: str) 
     ax1.grid(True, which="both", alpha=0.3)
     ax1.legend(loc="best", fontsize=8)
 
-    ax2.axhline(0.0, color="#dc2626", linestyle="--", linewidth=1.0)
+    first_conv = next(
+        ((e.get("bode") or {}).get("phase_convention") for e in valid if (e.get("bode") or {}).get("phase_convention")),
+        "simplis_bode",
+    )
+    ph_bound = 0.0 if first_conv == "simplis_bode" else -180.0
+    ax2.axhline(ph_bound, color="#dc2626", linestyle="--", linewidth=1.0)
     ax2.set_xlabel("Frequency (kHz)", fontsize=10)
     ax2.set_ylabel("Phase (deg)", fontsize=10)
     ax2.grid(True, which="both", alpha=0.3)
@@ -240,6 +416,8 @@ def write_markdown_report(
     best: dict[str, Any] | None,
     bode_overlay: Path | None,
     tran_overlay: Path | None,
+    mc_stats: dict[str, Any] | None = None,
+    mc_hist_png: Path | None = None,
 ) -> Path:
     lines: list[str] = [
         f"# SIMPLIS Parameter Sweep Report — {sweep_name}",
@@ -320,7 +498,27 @@ def write_markdown_report(
         for e in spec_fail_notes:
             lines.append(f"- `{e['name']}` ({e['label']}): {'; '.join(e['spec_failures'])}")
 
+    if mc_stats and mc_stats.get("metrics"):
+        lines.extend(
+            [
+                "",
+                "## Monte Carlo / Statistical Summary",
+                "",
+                f"- **Yield (Spec Pass)**: `{mc_stats['spec_pass_count']} / {mc_stats['total_runs']}` (**{mc_stats['yield_pct']:.1f}%**)",
+                "",
+                "| Metric | N | Mean | Std (σ) | Min | Max | -3σ | +3σ |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for mname, st in mc_stats["metrics"].items():
+            lines.append(
+                f"| {mname} | {st['count']} | {st['mean']:.3f} | {st['std']:.3f} | "
+                f"{st['min']:.3f} | {st['max']:.3f} | {st['minus_3sigma']:.3f} | {st['plus_3sigma']:.3f} |"
+            )
+
     lines.extend(["", "## Review Plots", ""])
+    if mc_hist_png:
+        lines.append(f"### Monte Carlo Distribution\n\n![Monte Carlo Histogram]({mc_hist_png.name})\n")
     if bode_overlay:
         lines.append(f"### AC Loop Gain Overlay\n\n![Bode Overlay]({bode_overlay.name})\n")
     if tran_overlay:
@@ -335,6 +533,8 @@ def run_sweep(
     sweep_config_path: Path | str,
     config_path: Path | str = DEFAULT_CONFIG_PATH,
     output_dir: Path | str | None = None,
+    cancel_event: threading.Event | None = None,
+    progress_cb: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     spec_path = Path(sweep_config_path).resolve()
     spec = yaml.safe_load(spec_path.read_text(encoding="utf-8")) or {}
@@ -350,9 +550,14 @@ def run_sweep(
     base_comp = {str(k): str(v) for k, v in (spec.get("base_params") or {}).items()}
 
     entries: list[dict[str, Any]] = []
+    cancelled = False
     print(f"=== Running sweep '{sweep_name}' ({len(cases)} points) ===")
 
     for idx, case in enumerate(cases, start=1):
+        if cancel_event is not None and cancel_event.is_set():
+            cancelled = True
+            print(f"  [CANCELLED] Stopping sweep after {idx - 1}/{len(cases)} points.")
+            break
         c_comp, c_vars = _split_params(case["params"])
         merged_comp = {**base_comp, **c_comp}
         merged_vars = {**base_vars, **c_vars}
@@ -388,6 +593,7 @@ def run_sweep(
         spec_pass, spec_failures = evaluate_specs(bm, tm, specs_cfg) if res.ok else (False, ["Simulation failed"])
         entry: dict[str, Any] = {
             "name": case["name"],
+            "group": case.get("group", "sweep"),
             "label": case["label"],
             "params": case["params"],
             "job_id": res.job_id,
@@ -405,14 +611,30 @@ def run_sweep(
         }
         entry["score"] = score_candidate(entry)
         entries.append(entry)
+        if progress_cb:
+            progress_cb(
+                {
+                    "completed": idx,
+                    "total": len(cases),
+                    "last_case": case["name"],
+                    "sim_ok": res.ok,
+                    "spec_pass": spec_pass,
+                }
+            )
 
         bm_s = f"fc={bm.crossover_freq_khz}kHz, PM={bm.phase_margin_deg}°, GM={bm.gain_margin_db}dB" if bm else "no AC"
         tm_s = f"Vpp={tm.ripple_vpp_mv}mV, droop={tm.undershoot_mv}mV" if tm else "no TRAN"
         print(f"      -> {res.status} ({res.elapsed_s}s) | {bm_s} | {tm_s} | spec={'PASS' if spec_pass else 'FAIL'}")
 
-    # Pick recommended optimal point
+    # Pick recommended optimal point & statistical summary
     ranked = sorted(entries, key=lambda e: e["score"], reverse=True)
     best = ranked[0] if ranked and ranked[0]["sim_ok"] else None
+    mc_stats = compute_mc_statistics(entries) if (spec.get("monte_carlo") or len(entries) >= 3) else None
+    mc_hist_png = (
+        plot_mc_histogram(entries, out_dir / f"{sweep_name}_mc_hist.png", mc_stats, title=f"{sweep_name} Distribution")
+        if (mc_stats and spec.get("monte_carlo"))
+        else None
+    )
 
     # Render overlay plots + best-point detailed plots
     bode_overlay = plot_bode_overlay(entries, out_dir / f"{sweep_name}_bode_overlay.png", f"{sweep_name} — AC Bode Overlay")
@@ -430,13 +652,18 @@ def run_sweep(
         best,
         bode_overlay,
         tran_overlay,
+        mc_stats=mc_stats,
+        mc_hist_png=mc_hist_png,
     )
     json_path = out_dir / f"{sweep_name}_results.json"
     summary = {
         "sweep_name": sweep_name,
+        "cancelled": cancelled,
         "report_md": str(report_path),
         "bode_overlay_png": str(bode_overlay) if bode_overlay else None,
         "tran_overlay_png": str(tran_overlay) if tran_overlay else None,
+        "mc_hist_png": str(mc_hist_png) if mc_hist_png else None,
+        "mc_statistics": mc_stats,
         "recommended": best,
         "entries": entries,
     }

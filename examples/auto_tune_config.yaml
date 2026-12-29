@@ -1,0 +1,28 @@
+# Example Closed-Loop Compensator Auto-Tune Configuration
+# Run via: python -X utf8 src/auto_tune.py --tune-config examples/auto_tune_config.yaml
+schematic: '%USERPROFILE%\Documents\SIMetrix\Examples-91\SIMPLIS\SIMPLIS Story\SIMPLIS Buck Converter.sxsch'
+max_evals: 16
+snap_e24: true
+verify_tran: false
+
+# Optimize compensator crossover variable or passive component values in log10 space
+tunable_params:
+  - name: "var:FXOVER"
+    init: "60k"
+    min: "25k"
+    max: "120k"
+    snap_e24: false
+  - name: "C1.C"
+    init: "220u"
+    min: "100u"
+    max: "470u"
+    snap_e24: true
+
+# Loop stability & bandwidth acceptance targets
+targets:
+  fc_target_khz: 80.0
+  fc_min_khz: 50.0
+  fc_max_khz: 110.0
+  pm_target_deg: 60.0
+  pm_min_deg: 50.0
+  gm_min_db: 10.0

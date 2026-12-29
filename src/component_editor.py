@@ -6,7 +6,7 @@ writes validated changes back to the same component (with a backup).
 
 Run it directly for a clickable URL::
 
-    python src/component_editor.py --root <workspace> --port 8765
+    python -X utf8 src/component_editor.py --root <path/to/workspace> --port 8765
 
 The same service can be started from the MCP tool
 ``simplis_component_editor_start``.
@@ -14,6 +14,7 @@ The same service can be started from the MCP tool
 from __future__ import annotations
 
 import argparse
+import atexit
 import hashlib
 import json
 import os
@@ -53,10 +54,8 @@ from src.component_edit import (
     dump_manifest,
     is_builder_spec_document,
     load_manifest,
-    manifest_from_component_text,
     preview_manifest,
     read_component_manifest,
-    read_yaml_document,
     summarize_manifest,
     update_builder_spec_from_view,
     validate_manifest_shape,
@@ -78,7 +77,6 @@ SKIP_DIR_NAMES = {
     "SIMPLIS_Data",
     "TMP",
     "component_edits",
-    ".dsh-created-plugins",
 }
 SKIP_YAML_DIR_NAMES = SKIP_DIR_NAMES - {"component_edits"}
 YAML_SUFFIXES = {".yaml", ".yml"}
@@ -88,12 +86,10 @@ def default_editor_root() -> Path:
     env = os.environ.get("SIMPLIS_COMPONENT_EDITOR_ROOT")
     if env:
         return Path(env).expanduser().resolve()
-    # In the DSH workspace layout the bridge is at <workspace>/simplis_agent_bridge/<bridge>.
-    if len(PROJECT_ROOT.parents) >= 2:
-        candidate = PROJECT_ROOT.parents[1]
-        if candidate.is_dir():
-            return candidate.resolve()
-    return Path.cwd().resolve()
+    cwd = Path.cwd().resolve()
+    if cwd.is_dir():
+        return cwd
+    return PROJECT_ROOT.resolve()
 
 
 @dataclass
@@ -183,40 +179,39 @@ class EditorService:
         found: list[dict[str, Any]] = []
         for path in self.root.rglob("*.sxcmp"):
             try:
-                rel = path.relative_to(self.root)
-            except ValueError:
+                resolved = path.resolve()
+                rel = resolved.relative_to(self.root)
+            except (OSError, ValueError):
                 continue
             if any(part in SKIP_DIR_NAMES for part in rel.parts[:-1]):
                 continue
             try:
-                stat = path.stat()
+                stat = resolved.stat()
             except OSError:
                 continue
             module_name = None
             pin_count = None
             try:
-                parsed = read_component_manifest(path, write=False)
+                parsed = read_component_manifest(resolved, write=False)
                 module_name = parsed["manifest"]["read_only"].get("module_name")
                 pin_count = parsed["manifest"]["read_only"].get("pin_count")
             except Exception:  # noqa: BLE001 - listing still shows unreadable components with metadata blank
                 pass
             found.append(
                 {
-                    "name": path.name,
+                    "name": resolved.name,
                     "path": rel.as_posix(),
-                    "absolute_path": str(path),
+                    "absolute_path": str(resolved),
                     "size_bytes": stat.st_size,
                     "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
-                    "locked": Path(str(path) + ".lck").exists(),
+                    "locked": Path(str(resolved) + ".lck").exists(),
                     "module_name": module_name,
                     "pin_count": pin_count,
                 }
             )
             if len(found) >= 800:
                 break
-        found.sort(key=lambda item: (-int(item["modified"].replace("-", "").replace(":", "").replace("T", "")), item["path"]))
-        # Sorting by the formatted timestamp is awkward; use stat mtime for the real order.
-        found.sort(key=lambda item: item["modified"], reverse=True)
+        found.sort(key=lambda item: (item["modified"], item["path"]), reverse=True)
         return found
 
     def resolve_yaml(self, value: str) -> Path:
@@ -244,16 +239,17 @@ class EditorService:
                     continue
                 seen.add(key)
                 try:
-                    rel = path.relative_to(self.root)
-                except ValueError:
+                    resolved = path.resolve()
+                    rel = resolved.relative_to(self.root)
+                except (OSError, ValueError):
                     continue
                 if any(part in SKIP_YAML_DIR_NAMES for part in rel.parts[:-1]):
                     continue
                 try:
-                    stat = path.stat()
+                    stat = resolved.stat()
                     if stat.st_size > 2 * 1024 * 1024:
                         continue
-                    text = path.read_bytes().decode("utf-8-sig")
+                    text = resolved.read_bytes().decode("utf-8-sig")
                     document = yaml.safe_load(text)
                     if isinstance(document, dict) and document.get("schema") == "simplis-component-edit/v1":
                         validate_manifest_shape(document)
@@ -327,8 +323,8 @@ class EditorService:
                 raise ManifestError(
                     f"The manifest's source.component {source} is outside the editor root {self.root}."
                 ) from exc
-            if not source.is_file():
-                raise ManifestError(f"The manifest's source.component does not exist: {source}")
+            if source.suffix.lower() != ".sxcmp" or not source.is_file():
+                raise ManifestError(f"The manifest's source.component must be an existing .sxcmp file: {source}")
             comp_text, raw = _read_component_bytes(source)
             actual = hashlib.sha256(raw).hexdigest()
             expected = str(document["source"]["sha256"]).lower()
@@ -422,22 +418,23 @@ class EditorService:
         return session
 
     def session_payload(self, session: _Session) -> dict[str, Any]:
-        lock_path = (
-            Path(str(session.component_path) + ".lck")
-            if session.component_path is not None
-            else None
-        )
-        return {
-            "id": session.id,
-            "origin": session.origin,
-            "component_path": str(session.component_path) if session.component_path is not None else None,
-            "yaml_path": str(session.yaml_path),
-            "manifest": session.manifest,
-            "yaml_text": session.yaml_text,
-            "summary": summarize_manifest(session.manifest),
-            "locked": bool(lock_path is not None and lock_path.exists()),
-            "lock_path": str(lock_path) if lock_path is not None and lock_path.exists() else None,
-        }
+        with self.lock:
+            lock_path = (
+                Path(str(session.component_path) + ".lck")
+                if session.component_path is not None
+                else None
+            )
+            return {
+                "id": session.id,
+                "origin": session.origin,
+                "component_path": str(session.component_path) if session.component_path is not None else None,
+                "yaml_path": str(session.yaml_path),
+                "manifest": session.manifest,
+                "yaml_text": session.yaml_text,
+                "summary": summarize_manifest(session.manifest),
+                "locked": bool(lock_path is not None and lock_path.exists()),
+                "lock_path": str(lock_path) if lock_path is not None and lock_path.exists() else None,
+            }
 
     def _check_manifest_for_session(
         self,
@@ -521,62 +518,57 @@ class EditorService:
 
     def reset_session(self, sid: str) -> _Session:
         session = self.get_session(sid)
-        if session.origin != "component":
-            state = self._load_yaml_session_state(session.yaml_path)
-            with self.lock:
+        with self.lock:
+            if session.origin != "component":
+                state = self._load_yaml_session_state(session.yaml_path)
                 session.origin = state["origin"]
                 session.component_path = state["component_path"]
                 session.manifest = state["manifest"]
                 session.yaml_text = state["yaml_text"]
-            return session
-        res = read_component_manifest(session.component_path, session.yaml_path, overwrite=True)
-        with self.lock:
+                return session
+            res = read_component_manifest(session.component_path, session.yaml_path, overwrite=True)
             session.manifest = res["manifest"]
             session.yaml_text = res["yaml_text"]
         return session
 
     def preview_session(self, sid: str) -> dict[str, Any]:
         session = self.get_session(sid)
-        if session.origin == "builder_yaml":
-            raise ManifestError(
-                "This is a component-builder specification YAML, not an edit manifest for an "
-                "existing component. Save it and run simplis_build_component to build the component."
-            )
-        return preview_manifest(session.yaml_path)
+        with self.lock:
+            if session.origin == "builder_yaml":
+                raise ManifestError(
+                    "This is a component-builder specification YAML, not an edit manifest for an "
+                    "existing component. Save it and run simplis_build_component to build the component."
+                )
+            return preview_manifest(session.yaml_path)
 
     def apply_session(self, sid: str) -> dict[str, Any]:
         session = self.get_session(sid)
-        if session.origin == "builder_yaml":
-            raise ManifestError(
-                "This is a component-builder specification YAML, not an edit manifest for an "
-                "existing component. Save it and run simplis_build_component to build the component."
-            )
-        result = apply_manifest(session.yaml_path, update_manifest=True)
-        new_manifest = result.pop("manifest_after", None)
-        if result.get("applied") and session.component_path is not None:
-            # Existing placed instances keep their own copies of unprotected symbol
-            # properties.  Refresh matching parents so new SIMPLIS_TEMPLATE vars and
-            # selectable/visible parameter attributes actually reach the schematic.
-            # Locked parents are skipped and reported; the user can close them and use
-            # the explicit sync button/endpoint afterwards.
-            try:
-                result["instance_sync"] = sync_component_instances(
-                    session.component_path,
-                    root=self.root,
-                    skip_locked=True,
-                    backup=True,
-                )
-            except Exception as exc:  # noqa: BLE001
-                result["instance_sync"] = {
-                    "ok": False,
-                    "code": getattr(exc, "code", "instance-sync-failed"),
-                    "error": str(exc),
-                }
         with self.lock:
+            if session.origin == "builder_yaml":
+                raise ManifestError(
+                    "This is a component-builder specification YAML, not an edit manifest for an "
+                    "existing component. Save it and run simplis_build_component to build the component."
+                )
+            result = apply_manifest(session.yaml_path, update_manifest=True)
+            new_manifest = result.pop("manifest_after", None)
+            if result.get("applied") and session.component_path is not None:
+                try:
+                    result["instance_sync"] = sync_component_instances(
+                        session.component_path,
+                        root=self.root,
+                        skip_locked=True,
+                        backup=True,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    result["instance_sync"] = {
+                        "ok": False,
+                        "code": getattr(exc, "code", "instance-sync-failed"),
+                        "error": str(exc),
+                    }
             if new_manifest is not None:
                 session.manifest = new_manifest
                 session.yaml_text = session.yaml_path.read_text(encoding="utf-8")
-        return {"result": result, "session": self.session_payload(session)}
+            return {"result": result, "session": self.session_payload(session)}
 
     def sync_session_instances(self, sid: str) -> dict[str, Any]:
         """Sync placed parent-schematic instances without modifying the component again."""
@@ -615,6 +607,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -836,6 +829,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 _SERVICES: dict[str, EditorService] = {}
 _SERVICES_LOCK = threading.Lock()
+_ATEXIT_REGISTERED = False
 
 
 def start_editor_service(
@@ -846,9 +840,13 @@ def start_editor_service(
     reuse: bool = True,
 ) -> EditorService:
     """Start (or reuse) the in-process editor service for this Python process."""
+    global _ATEXIT_REGISTERED
     resolved_root = Path(root).expanduser().resolve() if root else default_editor_root()
-    key = f"{host}|{resolved_root}"
+    key = f"{host}|{os.path.normcase(str(resolved_root))}"
     with _SERVICES_LOCK:
+        if not _ATEXIT_REGISTERED:
+            atexit.register(stop_editor_service)
+            _ATEXIT_REGISTERED = True
         existing = _SERVICES.get(key)
         if existing is not None and existing._thread.is_alive():
             if not reuse:

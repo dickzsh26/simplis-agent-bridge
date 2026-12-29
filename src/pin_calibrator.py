@@ -39,8 +39,14 @@ DEFAULT_SYMBOLS: list[dict[str, str]] = [
     {"alias": "diode", "symbol": "dio", "category": "diode"},
     {"alias": "dc_vsource", "symbol": "dc_source", "category": "source"},
     {"alias": "pulse_vsource", "symbol": "vwave_v2", "category": "source"},
-    {"alias": "dc_isource", "symbol": "dc_isource", "category": "source"},
+    {"alias": "dc_isource", "symbol": "dc_isource", "category": "load_source"},
+    {"alias": "pulse_isource", "symbol": "iwave_v2", "category": "load_source"},
     {"alias": "ac_vsource", "symbol": "ac_source", "category": "source"},
+    {"alias": "opamp", "symbol": "OPAMP_PARAM_V8", "category": "control"},
+    {"alias": "vcvs_lim", "symbol": "SIMPLIS_VCVS_WITH_LIMITER_V2", "category": "control"},
+    {"alias": "vco_50", "symbol": "SIMPLIS_VCO_50", "category": "control"},
+    {"alias": "tx_2w", "symbol": "tx", "category": "transformer"},
+    {"alias": "tx_ct", "symbol": "tx3_sat", "category": "transformer"},
     {"alias": "gnd", "symbol": "gnd", "category": "net"},
     {"alias": "terminal", "symbol": "term", "category": "net"},
     {"alias": "pop_trigger", "symbol": "PERIODIC_OP_V8", "category": "pop"},
@@ -154,7 +160,7 @@ def calibrate_symbols(
     # Generate ONE batch .sxscr script that opens a SINGLE schematic sheet for ALL symbols,
     # saves orient=0 to sym_<name>.sxsch for ASCII property extraction, measures orient=1..7
     # by Select /all + Delete on the same sheet, and finally runs SaveAs to a scratch file
-    # right before CloseSchem so GetModifiedStatus() == 0 (guaranteed zero modal Save prompts!).
+    # right before CloseSheet /noerr /force so GetModifiedStatus() == 0 (guaranteed zero modal Save prompts!).
     scratch_clean = calib_dir / "_clean_close.sxsch"
     script_lines: list[str] = [
         "* Phase 2 empirical symbol pin calibrator (single-sheet zero-dialog mode)",
@@ -184,9 +190,13 @@ def calibrate_symbols(
                     "  Let _locs = GetInstancePinLocs('', '', 'absolute')",
                     f'  Show /plain /append "{sx_path(dump_file)}" \'ORIENT={ori}\'',
                     f'  Show /plain /append "{sx_path(dump_file)}" \'PINS:\'',
-                    f'  Show /plain /append "{sx_path(dump_file)}" _pins',
+                    "  if Length(_pins) > 0 then",
+                    f'    Show /noerr /plain /append "{sx_path(dump_file)}" _pins',
+                    "  endif",
                     f'  Show /plain /append "{sx_path(dump_file)}" \'LOCS:\'',
-                    f'  Show /plain /append "{sx_path(dump_file)}" _locs',
+                    "  if Length(_locs) > 0 then",
+                    f'    Show /noerr /plain /append "{sx_path(dump_file)}" _locs',
+                    "  endif",
                 ]
             )
             if ori == 0:
@@ -196,7 +206,7 @@ def calibrate_symbols(
     script_lines.extend(
         [
             f'SaveAs /noerr /ascii /force "{sx_path(scratch_clean)}"',
-            "CloseSchem /noerr",
+            "CloseSheet /noerr /force",
         ]
     )
 

@@ -284,7 +284,7 @@ def _split_escaped(text: str, delimiter: str) -> list[str]:
 
 
 def _unescape_dialog_field(value: str) -> str:
-    return re.sub(r"\\([:,])", r"\1", value)
+    return re.sub(r"\\([:,\\])", r"\1", value)
 
 
 def _integer_or_none(value: Any) -> int | None:
@@ -433,14 +433,22 @@ def _dialog_from_symbol_properties(props: dict[str, _SymbolProperty]) -> dict[st
     parameters = _parse_parameter_assignments(parameters_text)
     parameter_index = 0
     for segment in _split_escaped(labels_text, ","):
+        if not segment.strip():
+            continue
         fields = [_unescape_dialog_field(x) for x in _split_escaped(segment, ":")]
         if len(fields) < 10:
-            continue
+            raise ComponentReadError(
+                f"Unsupported or malformed LABELS entry ({len(fields)} fields, expected >= 10): {segment!r}. "
+                "Refusing to read lossily to prevent deleting dialog controls on write-back."
+            )
         ptype = fields[6].strip().upper()
         if ptype == "INT":
             ptype = "INTEGER"
         if ptype not in EDITABLE_SUPPORTED_TYPES:
-            continue
+            raise ComponentReadError(
+                f"Unsupported parameter_dialog control type {ptype!r} in LABELS entry {segment!r}. "
+                "Refusing to read lossily to prevent deleting unsupported controls on write-back."
+            )
         parameter = parameters[parameter_index] if parameter_index < len(parameters) else None
         parameter_index += 1
         if parameter is None:
@@ -518,11 +526,9 @@ def _parse_component(text: str, component_path: str | Path) -> dict[str, Any]:
     props = _parse_symbol_properties(lines, start, end)
     pins = _parse_pins(lines, start, end)
 
-    attr_line_index: int | None = None
     attrs: dict[str, str] = {}
     for i in range(start + 1, end):
         if _bare(lines[i]).startswith("Attributes "):
-            attr_line_index = i
             attrs = _attributes(_bare(lines[i]))
             break
     dialog = _dialog_from_symbol_properties(props)
@@ -982,17 +988,15 @@ def bind_yaml_to_component(
 def component_edit_data_dir() -> Path:
     """Return a writable directory for manifests/backups.
 
-    ``SIMPLIS_COMPONENT_EDIT_DIR`` overrides the location.  Otherwise prefer the
-    host workspace above the installed bridge (the DSH workspace root), then the
-    bridge's own workdir, then the user's temp directory.
+    ``SIMPLIS_COMPONENT_EDIT_DIR`` overrides the location. Otherwise default to
+    the bridge's gitignored ``workdir/component_edits`` folder, falling back to
+    the system temp directory.
     """
     env = os.environ.get("SIMPLIS_COMPONENT_EDIT_DIR")
     candidates: list[Path] = []
     if env:
         candidates.append(Path(env).expanduser())
     else:
-        if len(PROJECT_ROOT.parents) >= 2:
-            candidates.append(PROJECT_ROOT.parents[1] / "component_edits")
         candidates.append(PROJECT_ROOT / "workdir" / "component_edits")
         candidates.append(Path(tempfile.gettempdir()) / "simplis_agent_bridge" / "component_edits")
     last_error: OSError | None = None
@@ -1087,7 +1091,6 @@ def read_component_manifest(
         else:
             _atomic_write_bytes(out_path, canonical.encode("utf-8"))
 
-    dialog = manifest.get("editable", {}).get("parameter_dialog")
     return {
         "ok": True,
         "component_path": str(path),
@@ -1325,7 +1328,6 @@ def build_patched_text(manifest: dict[str, Any], original_text: str) -> tuple[st
         new_by_name = {c["name"]: c for c in new_controls}
         new_names = [c["name"] for c in new_controls]
         removed = [name for name in old_names if name not in new_by_name]
-        added = [name for name in new_names if name not in old_by_name]
 
         # Removing or renaming a control that is referenced by the embedded
         # schematic would silently break the child circuit; refuse that.
@@ -1368,14 +1370,31 @@ def build_patched_text(manifest: dict[str, Any], original_text: str) -> tuple[st
                         continue
                     existing_declared.add(declared_name)
                 kept_segments.append(segment)
+            new_declarations: list[str] = []
             for name in new_names:
                 if name in existing_declared:
                     continue
                 declaration = f".GLOBALVAR {name}={{{name}}}"
-                kept_segments.append(declaration)
+                new_declarations.append(declaration)
                 existing_declared.add(name)
                 block_changed = True
                 record("globalvar_added", name, None, declaration)
+            if new_declarations:
+                # Insert inside the SIMPLIS block (after the last existing .GLOBALVAR, or
+                # right before .SIMULATOR DEFAULT) rather than trailing past .SIMULATOR DEFAULT.
+                insert_idx: int | None = None
+                for seg_i, seg in enumerate(kept_segments):
+                    if GLOBALVAR_DIRECTIVE_RE.match(seg):
+                        insert_idx = seg_i + 1
+                if insert_idx is None:
+                    for seg_i, seg in enumerate(kept_segments):
+                        if seg.strip().upper().startswith(".SIMULATOR DEFAULT"):
+                            insert_idx = seg_i
+                            break
+                if insert_idx is None:
+                    kept_segments.extend(new_declarations)
+                else:
+                    kept_segments[insert_idx:insert_idx] = new_declarations
             if block_changed:
                 new_raw_value = "\\n".join(kept_segments)
                 new_line = (
@@ -1537,7 +1556,7 @@ def build_patched_text(manifest: dict[str, Any], original_text: str) -> tuple[st
             continue
         if "\n" in text_value or "\r" in text_value:
             raise ManifestError(f"symbol_properties.{name} must be a single line.")
-        new_line = _replace_property_value(old_prop.line_index, _encode_sx_text(text_value))
+        new_line = _replace_property_value(lines[old_prop.line_index], _encode_sx_text(text_value))
         line_updates[old_prop.line_index] = new_line
         record("symbol_property", name, old_prop.value, text_value)
         if name in old_by_name:
@@ -1557,20 +1576,11 @@ def build_patched_text(manifest: dict[str, Any], original_text: str) -> tuple[st
         filtered.append(line)
 
     if new_property_lines:
-        # Insert before the outer symbol's closing .EndSymbol.
-        in_component = False
-        insert_at: int | None = None
-        for i, line in enumerate(filtered):
-            token = _bare(line).strip()
-            if token == ".Component":
-                in_component = True
-            elif in_component and token == ".EndSymbol":
-                insert_at = i
-                break
-            elif token == ".EndComponent":
-                break
-        if insert_at is None:
-            raise ComponentEditError("Could not find the outer .EndSymbol for new properties.")
+        # Insert before the outer symbol's closing .EndSymbol (skips embedded .Schematic blocks).
+        try:
+            _sym_start, insert_at = _find_top_symbol(filtered)
+        except ComponentReadError as exc:
+            raise ComponentEditError("Could not find the outer .EndSymbol for new properties.") from exc
         addition: list[str] = []
         for line in new_property_lines:
             addition.append(line + ("" if line.endswith(("\n", "\r")) else eol))

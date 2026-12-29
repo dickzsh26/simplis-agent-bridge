@@ -1,22 +1,25 @@
-# Runtime isolated copies & machine-local config
+# Runtime isolated copies & machine-local configuration
 workdir/
 config.yaml
 
-# Ephemeral reports & personal run outputs (keep sanitized demo artifacts only)
-output/*
-!output/sync_buck_generated.sxsch
-!output/sync_buck_generated_preview.png
-!output/sync_buck_generated_tran.png
+# Machine-calibrated symbol pin catalog (generate locally via `python src/pin_calibrator.py`)
+data/symbol_pins.json
 
-# Python / OS caches
+# Ephemeral simulation reports, schematics & run outputs
+output/
+
+# Python / Packaging / OS caches
 .venv/
-.mypy_cache/
-.ruff_cache/
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
 *.tmp
 *.lck
 .DS_Store

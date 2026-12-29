@@ -49,7 +49,6 @@ if __package__ in (None, ""):
 
 from src.runner import (
     DEFAULT_CONFIG_PATH,
-    PROJECT_ROOT,
     SimplisRunner,
     sx_path,
 )
@@ -89,14 +88,6 @@ Property name="netname" value="" autopos=1 normal="Left" rotated="Left" protecte
 Property name="scterm" value=1 autopos=1 normal="Left" rotated="Left" visible=0 font="Default"
 Property name="VALUE" value="VOUT" autopos=1 normal="Right" rotated="Bottom" font="Default"
 .EndSymbol"""
-
-LICENSE_LINE = (
-    'LicenseInfo version="9.10a" feats="Basic|Micron|Mcore2|Schematic|Styles|Advanced|Soa|Multistep|Monte|Sim|'
-    'UnlimitedNodes|Plugindevices|Rdif|AESencryption|aeserver|Scripts|Rtn|SIMPLIS_IF|RemoteSimplis|beta|Va|Dotload|'
-    'ProModels|Binning|Hspicedotlib|VerilogHdl|Mcore1|Opt|Snapshot|Sensitivity|Simulink|Vs|Vl|Vx|Dvm|SIMPLIS_Vl|mdm|'
-    'Mcsp1|Mcsp2|SimplisElite|Dev" serial="unknown" user="unknown" code="unknown" binarch="x64" '
-    'system="WINNT/10.0/x64/33751986176/20/1/20/1197313388" product="SIMetrix/SIMPLIS"'
-)
 
 
 @dataclass
@@ -336,7 +327,7 @@ def _prepare_sides(
         values = [int(order) for order in explicit_orders]  # type: ignore[arg-type]
         if sorted(values) != list(range(1, len(pins) + 1)):
             raise ValueError("Pin `order` values must be exactly 1..N, each used once")
-        for p, value in zip(pins, values):
+        for p, value in zip(pins, values, strict=True):
             p.order = value
     else:
         # For a hand-grouped side layout the spec order is the most useful default.
@@ -384,19 +375,19 @@ def _prepare_sides(
     def side_positions(count: int, spacing: int, axis_center: int = 0) -> list[int]:
         return [int(round(axis_center + (i - (count - 1) / 2.0) * spacing)) for i in range(count)]
 
-    for p, y in zip(groups["left"], side_positions(n_left, side_spacing)):
+    for p, y in zip(groups["left"], side_positions(n_left, side_spacing), strict=True):
         p.x = -(half_w + pin_stub_length)
         p.y = y
         p.xlabel, p.ylabel, p.label_flags = pin_stub_length + side_label_offset, 0, 8
-    for p, y in zip(groups["right"], side_positions(n_right, side_spacing)):
+    for p, y in zip(groups["right"], side_positions(n_right, side_spacing), strict=True):
         p.x = half_w + pin_stub_length
         p.y = y
         p.xlabel, p.ylabel, p.label_flags = -(pin_stub_length + side_label_offset), 0, 10
-    for p, x in zip(groups["top"], side_positions(n_top, topbottom_spacing)):
+    for p, x in zip(groups["top"], side_positions(n_top, topbottom_spacing), strict=True):
         p.x = x
         p.y = -(half_h + pin_stub_length)
         p.xlabel, p.ylabel, p.label_flags = 0, pin_stub_length + label_offset, 1
-    for p, x in zip(groups["bottom"], side_positions(n_bottom, topbottom_spacing)):
+    for p, x in zip(groups["bottom"], side_positions(n_bottom, topbottom_spacing), strict=True):
         p.x = x
         p.y = half_h + pin_stub_length
         p.xlabel, p.ylabel, p.label_flags = 0, -(pin_stub_length + label_offset), 9
@@ -570,7 +561,7 @@ def _prepare(spec: dict[str, Any]) -> tuple[str, list[ComponentPin], dict[str, A
         values = [int(order) for order in explicit_orders]  # type: ignore[arg-type]
         if sorted(values) != list(range(1, len(pins) + 1)):
             raise ValueError("Pin `order` values must be exactly 1..N, each used once")
-        for p, value in zip(pins, values):
+        for p, value in zip(pins, values, strict=True):
             p.order = value
     else:
         for order, idx in enumerate(sorted(range(len(pins)), key=lambda i: (pins[i].y, pins[i].x)), start=1):
@@ -646,7 +637,7 @@ def _dialog_escape(value: Any) -> str:
     text = str(value)
     text = text.replace('"', "&quot;")
     text = text.replace("\r", " ").replace("\n", " ")
-    text = text.replace(":", "\\:").replace(",", "\\,")
+    text = text.replace("\\", "\\\\").replace(":", "\\:").replace(",", "\\,")
     return text
 
 
@@ -1268,10 +1259,9 @@ def _child_sxsch(
 .EndStyleLibrary
 {chr(10).join(instances)}
 Text value=""
-{LICENSE_LINE}
 SimulatorMode value="simplis"
 View x=218 y=1029 snapgrid=120 offsetx=-28 offsety=-982 zoomlevel=18 zoom=9
-Property name="CreateProduct" value="SIMetrix/SIMPLIS Elite with Verilog for SIMPLIS - Magnetics Design Module - DVM" type="value"
+Property name="CreateProduct" value="SIMetrix/SIMPLIS" type="value"
 Property name="GUID" value="{{{uuid.uuid4()}}}" type="value"
 Property name="UserVersion" value=0 type="value"
 Property name="WriteLog" value="0/0" type="value"
@@ -1284,20 +1274,23 @@ def _normalize_script(child: Path, ports_png: Path | None, marker: Path) -> str:
     lines = [
         "* Open/save the generated child schematic so SIMetrix normalizes it",
         "Set precision = 10",
-        f'OpenSchem "{_safe_script_path(child)}"',
-        f'SelectSchematic "{_safe_script_path(child)}"',
-        "Unselect",
-        "Zoom full",
-        f'SaveAs /noerr /ascii /force "{_safe_script_path(child)}"',
+        f'OpenSchem /noerr "{_safe_script_path(child)}"',
+        "Let _open_err = GetLastError()",
+        "if _open_err = 'OK' then",
+        f'  SelectSchematic /noerr "{_safe_script_path(child)}"',
+        "  Unselect",
+        "  Zoom full",
+        f'  SaveAs /noerr /ascii /force "{_safe_script_path(child)}"',
     ]
     if ports_png is not None:
         lines.append(
-            f'CopyClipSchem /noerr /file "{_safe_script_path(ports_png)}" /format png /vp 1800 1500'
+            f'  CopyClipSchem /noerr /file "{_safe_script_path(ports_png)}" /format png /vp 1800 1500'
         )
     lines.extend(
         [
-            "CloseSchem",
-            f'Echo /file "{_safe_script_path(marker)}" done',
+            "  CloseSheet /noerr /force",
+            "endif",
+            f'Echo /file "{_safe_script_path(marker)}" {{_open_err}}',
         ]
     )
     return "\n".join(lines) + "\n"
@@ -1386,10 +1379,9 @@ Property name="ref" value="U1" autopos=1 normal="Top" rotated="Right" font="Defa
 Property name="StyleSelected" value="DefaultSelected" autopos=1 normal="Left" rotated="Left" visible=0 font="Default"
 .EndInstance
 Text value=""
-{LICENSE_LINE}
 SimulatorMode value="simplis"
 View x=218 y=1029 snapgrid=120 offsetx=-28 offsety=-982 zoomlevel=18 zoom=9
-Property name="CreateProduct" value="SIMetrix/SIMPLIS Elite with Verilog for SIMPLIS - Magnetics Design Module - DVM" type="value"
+Property name="CreateProduct" value="SIMetrix/SIMPLIS" type="value"
 Property name="GUID" value="{{{uuid.uuid4()}}}" type="value"
 Property name="UserVersion" value=0 type="value"
 Property name="WriteLog" value="0/0" type="value"
@@ -1419,27 +1411,33 @@ def _verify_parent_script(
 ) -> str:
     lines = [
         "* Verify the generated hierarchical component through a temporary parent",
-        f'SelectSchematic "{_safe_script_path(parent)}"',
-        "Unselect",
-        f"Let _pins = GetNamedSymbolPins('{_safe_func_arg(component.as_posix())}','comp')",
-        "Let _ports = GetChildModulePorts('ref','U1')",
-        f'Echo /file "{_safe_script_path(pins_out)}" {{Length(_pins)}}',
-        f'Echo /file "{_safe_script_path(ports_out)}" {{Length(_ports)}}',
-        "Unselect",
-        "Zoom full",
-        f'SaveAs /noerr /ascii /force "{_safe_script_path(parent)}"',
+        f'SelectSchematic /noerr "{_safe_script_path(parent)}"',
+        "Let _sel_err = GetLastError()",
+        "if _sel_err = 'OK' then",
+        "  Unselect",
+        f"  Let _pins = GetNamedSymbolPins('{_safe_func_arg(component.as_posix())}','comp')",
+        "  Let _ports = GetChildModulePorts('ref','U1')",
+        f'  Echo /file "{_safe_script_path(pins_out)}" {{Length(_pins)}}',
+        f'  Echo /file "{_safe_script_path(ports_out)}" {{Length(_ports)}}',
+        "  Unselect",
+        "  Zoom full",
+        f'  SaveAs /noerr /ascii /force "{_safe_script_path(parent)}"',
     ]
     if preview_png is not None:
         lines.append(
-            f'CopyClipSchem /noerr /file "{_safe_script_path(preview_png)}" /format png /vp 1800 1500'
+            f'  CopyClipSchem /noerr /file "{_safe_script_path(preview_png)}" /format png /vp 1800 1500'
         )
     lines.extend(
         [
-            "CloseSchem",
-            f'OpenSchem "{_safe_script_path(component)}"',
-            f'SelectSchematic "{_safe_script_path(component)}"',
-            "CloseSchem",
-            f'Echo /file "{_safe_script_path(marker)}" done',
+            "  CloseSheet /noerr /force",
+            "endif",
+            f'OpenSchem /noerr "{_safe_script_path(component)}"',
+            "Let _comp_err = GetLastError()",
+            "if _comp_err = 'OK' then",
+            f'  SelectSchematic /noerr "{_safe_script_path(component)}"',
+            "  CloseSheet /noerr /force",
+            "endif",
+            f'Echo /file "{_safe_script_path(marker)}" {{_sel_err}}',
         ]
     )
     return "\n".join(lines) + "\n"
@@ -1532,8 +1530,9 @@ def build_component(
     )
 
     # 2) Create the child schematic with 36 (or N) module ports, then let
-    #    SIMetrix open/save it and optionally export a port preview.
+    #    SIMetrix open/save it and optionally export a port preview via ASCII staging.
     child_path.write_text(_child_sxsch(name, pins, layout), encoding="utf-8")
+    ports_stage_png = (job_dir / "ports_preview_stage.png") if ports_preview_path is not None else None
     if ports_preview_path is not None:
         ports_preview_path.parent.mkdir(parents=True, exist_ok=True)
         if ports_preview_path.exists():
@@ -1541,11 +1540,16 @@ def build_component(
     normalize_script = job_dir / "normalize_child.sxscr"
     normalize_marker = job_dir / "normalize_child.done"
     normalize_script.write_text(
-        _normalize_script(child_path, ports_preview_path, normalize_marker), encoding="ascii"
+        _normalize_script(child_path, ports_stage_png, normalize_marker), encoding="ascii"
     )
     _run_script(runner, normalize_script, normalize_marker, timeout_s=60.0)
-    if ports_preview_path is not None and not _wait_for_file(ports_preview_path, timeout_s=5.0):
-        raise RuntimeError(f"SIMetrix did not export the port preview: {ports_preview_path}")
+    norm_status = normalize_marker.read_text(encoding="utf-8", errors="replace").strip()
+    if norm_status and norm_status.upper() not in {"OK", "DONE"}:
+        raise RuntimeError(f"SIMetrix failed to open/normalize child schematic: {norm_status}")
+    if ports_preview_path is not None and ports_stage_png is not None:
+        if not _wait_for_file(ports_stage_png, timeout_s=5.0):
+            raise RuntimeError(f"SIMetrix did not export the port preview: {ports_preview_path}")
+        shutil.copy2(ports_stage_png, ports_preview_path)
 
     # 3) Combine the SIMetrix-produced symbol block and the normalized embedded
     #    child schematic into the native ASCII .sxcmp container.
@@ -1565,26 +1569,28 @@ def build_component(
     )
     _run_script(runner, preopen_script, preopen_marker, timeout_s=60.0)
 
-    # 5) Verify pin/module-port matching and optionally render the outer preview.
+    # 5) Verify pin/module-port matching and optionally render the outer preview via ASCII staging.
     pins_out = job_dir / "verify_pins.txt"
     ports_out = job_dir / "verify_ports.txt"
     verify_marker = job_dir / "verify.done"
     verify_script = job_dir / "verify_component.sxscr"
+    preview_stage_png = (job_dir / "symbol_preview_stage.png") if preview_path is not None else None
     if preview_path is not None:
         preview_path.parent.mkdir(parents=True, exist_ok=True)
         if preview_path.exists():
             preview_path.unlink()
     verify_script.write_text(
         _verify_parent_script(
-            parent_job, component_job, pins_out, ports_out, preview_path, verify_marker
+            parent_job, component_job, pins_out, ports_out, preview_stage_png, verify_marker
         ),
         encoding="ascii",
     )
     _run_script(runner, verify_script, verify_marker, timeout_s=60.0)
-    if preview_path is not None:
+    if preview_path is not None and preview_stage_png is not None:
         preview_path.parent.mkdir(parents=True, exist_ok=True)
-        if not _wait_for_file(preview_path, timeout_s=5.0):
+        if not _wait_for_file(preview_stage_png, timeout_s=5.0):
             raise RuntimeError(f"SIMetrix did not export the preview: {preview_path}")
+        shutil.copy2(preview_stage_png, preview_path)
 
     pin_count = 0
     port_entries = 0

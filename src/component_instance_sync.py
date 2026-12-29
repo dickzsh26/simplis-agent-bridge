@@ -14,7 +14,6 @@ import argparse
 import json
 import os
 import re
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -185,23 +184,42 @@ def _sync_block(
     return out, changes
 
 
+SKIP_SYNC_DIR_NAMES = {
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    "workdir",
+    "component_edits",
+    "backups",
+    "SIMPLIS_Data",
+    "TMP",
+}
+
+
 def _find_referencing_schematics(component: Path, root: Path) -> list[Path]:
     found: list[Path] = []
-    for path in root.rglob("*.sxsch"):
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        if ".sxcmp" not in text:
-            continue
-        # Cheap pre-filter: only probe the Attributes path values that reference this component.
-        for match in re.finditer(r'Attributes\b[^\r\n]*', text):
-            attrs = _attributes(match.group(0))
-            if attrs.get("type") != "component" or not attrs.get("path"):
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_SYNC_DIR_NAMES]
+        for fname in filenames:
+            if not fname.lower().endswith(".sxsch"):
                 continue
-            if _same_path(_resolve_instance_component(path, attrs["path"]), component):
-                found.append(path)
-                break
+            path = Path(dirpath) / fname
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if ".sxcmp" not in text.lower():
+                continue
+            # Cheap pre-filter: only probe the Attributes path values that reference this component.
+            for match in re.finditer(r"Attributes\b[^\r\n]*", text):
+                attrs = _attributes(match.group(0))
+                if attrs.get("type") != "component" or not attrs.get("path"):
+                    continue
+                if _same_path(_resolve_instance_component(path, attrs["path"]), component):
+                    found.append(path)
+                    break
     return found
 
 
@@ -302,7 +320,20 @@ def sync_component_instances(
             )
         raw = parent.read_bytes()
         bom = raw.startswith(b"\xef\xbb\xbf")
-        text = raw.decode("utf-8-sig")
+        file_encoding = "utf-8"
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                text = raw.decode("cp1252")
+                file_encoding = "cp1252"
+                report["warnings"].append(
+                    f"Parent schematic is not valid UTF-8; decoded with cp1252 fallback: {parent}"
+                )
+            except UnicodeDecodeError as exc:
+                file_report["error"] = f"Unable to decode schematic text: {exc}"
+                report["warnings"].append(f"Skipped unreadable schematic {parent}: {exc}")
+                continue
         lines = text.splitlines(keepends=True)
         default_eol = "\r\n" if "\r\n" in text else "\n"
         blocks = _instance_blocks(lines)
@@ -332,7 +363,6 @@ def sync_component_instances(
             file_report["changed"] = True
             report["changed_files"].append(str(parent))
             report["change_count"] += len(file_report["changes"])
-            file_report["changes"] = file_report["changes"]
             if not dry_run:
                 if backup:
                     # Use the same resolver/backup directory as component edits.
@@ -340,9 +370,8 @@ def sync_component_instances(
 
                     file_report["backup_path"] = str(_backup_component(parent))
                 new_text = "".join(new_lines)
-                _atomic_write_bytes(
-                    parent, (b"\xef\xbb\xbf" if bom else b"") + new_text.encode("utf-8")
-                )
+                encoded = new_text.encode(file_encoding, errors="replace")
+                _atomic_write_bytes(parent, (b"\xef\xbb\xbf" if (bom and file_encoding == "utf-8") else b"") + encoded)
                 file_report["written"] = True
     report["ok"] = all(not f.get("error") for f in report["files"])
     return report
