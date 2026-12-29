@@ -12,6 +12,9 @@ license:
   type: 'Unknown'
   is_elements_free: false
   instance_policy: 'gui_reuse_only'
+  auto_launch_gui: false        # Set true to auto-launch ONE minimized GUI when none is open
+  auto_launch_minimized: true
+  auto_launch_timeout_s: 35
 command_delivery:
   preferred_method: 'sxcommand'
   verified_methods:

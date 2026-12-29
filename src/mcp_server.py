@@ -188,21 +188,33 @@ def _resolve_schematic_arg(schematic: str) -> str:
 def simplis_check_env(
     verify_responsive: bool = True,
     config_path: str | None = None,
+    auto_launch: bool | None = None,
 ) -> dict[str, Any]:
-    """Check SIMetrix 9.1 installation, running GUI PIDs, responsiveness ping, and config.yaml."""
+    """Check SIMetrix <= 9.1 installation, running GUI PIDs, responsiveness ping, and config.yaml.
+
+    When `license.auto_launch_gui: true` in config.yaml (or `auto_launch=True`) and no GUI is open,
+    automatically launches ONE minimized SIMetrix GUI instance in the current desktop session.
+    """
     cfg_file = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     install = find_simetrix_install()
     running = list_running_simetrix()
     cfg_loaded = cfg_file.is_file()
     cfg = load_config(cfg_file) if cfg_loaded else {}
+    auto_launch_cfg = bool(cfg.get("license", {}).get("auto_launch_gui", False))
+    should_launch = auto_launch_cfg if auto_launch is None else bool(auto_launch)
 
     responsive = False
+    auto_launched = False
     responsive_error: str | None = None
-    if cfg_loaded and running and verify_responsive:
+    if cfg_loaded and (running or should_launch) and (verify_responsive or should_launch):
+        had_running = bool(running)
         try:
             runner = SimplisRunner(cfg_file)
-            runner.ensure_gui_running(verify_responsive=True)
+            runner.ensure_gui_running(verify_responsive=verify_responsive, auto_launch=should_launch)
             responsive = True
+            if not had_running:
+                auto_launched = True
+                running = list_running_simetrix()
         except Exception as exc:
             responsive_error = str(exc)
 
@@ -211,9 +223,12 @@ def simplis_check_env(
         "install_found": bool(install.get("found")),
         "simetrix_exe": install.get("simetrix_exe"),
         "sxcommand_exe": install.get("sxcommand_exe"),
+        "simplis_exe": install.get("simplis_exe"),
         "version_info": install.get("version_info"),
         "running_instances": running,
         "gui_responsive": responsive,
+        "auto_launch_gui": auto_launch_cfg,
+        "auto_launched": auto_launched,
         "gui_error": responsive_error,
         "config_path": str(cfg_file),
         "config_loaded": cfg_loaded,

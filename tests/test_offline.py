@@ -15,6 +15,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -32,6 +33,7 @@ from src.library_index import expand_bilingual_query
 from src.metrics import analyze_bode, analyze_fra, analyze_power_stage, analyze_transient, measure_signals
 from src.runner import (
     TEMPLATES_DIR,
+    SimplisRunner,
     _extract_child_component_paths,
     _infer_pop_warmup_tran,
     _parse_eng_number,
@@ -615,6 +617,72 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         # 3. diagnose_log_text flags GUI RunSIMPLIS exit=0 with empty NEW_GROUPS
         no_grp_diags = diagnose_log_text("", "", {"SIMPLIS_EXIT": "0", "RUN_ERR": "OK", "NEW_GROUPS": ""})
         self.assertTrue(any(d["category"] == "gui_runsimplis_no_output" for d in no_grp_diags))
+
+    def test_auto_launch_gui_single_instance_and_pipe_isolation(self) -> None:
+        fake_exe = self.tmp / "SIMetrix.exe"
+        fake_exe.write_bytes(b"MZ")
+        cfg_file = self.tmp / "cfg.yaml"
+        cfg_file.write_text(
+            "simetrix:\n"
+            f"  exe_path: '{fake_exe.as_posix()}'\n"
+            "  version: '9.10'\n"
+            "license:\n"
+            "  instance_policy: gui_reuse_only\n"
+            "  auto_launch_gui: false\n"
+            "  auto_launch_minimized: true\n"
+            "  auto_launch_timeout_s: 6\n"
+            "command_delivery:\n"
+            "  preferred_method: simetrix_i_s_script\n"
+            "runtime:\n"
+            "  workdir: workdir\n",
+            encoding="utf-8",
+        )
+        runner = SimplisRunner(cfg_file)
+        runner.workdir = self.tmp / "wd"
+        runner.workdir.mkdir(parents=True, exist_ok=True)
+
+        # Disabled by default -> raises RuntimeError mentioning auto_launch_gui
+        with mock.patch("src.runner.list_running_simetrix_pids", return_value=[]):
+            with self.assertRaises(RuntimeError) as ctx:
+                runner.ensure_gui_running()
+            self.assertIn("auto_launch_gui", str(ctx.exception))
+
+        # Enabled -> launches ONCE with DEVNULL pipes (zero stdio leak) & reuses existing PID thereafter
+        state = {"pids": [], "popen_calls": []}
+
+        def _fake_popen(cmd, **kwargs):
+            state["popen_calls"].append((cmd, kwargs))
+            state["pids"] = [42424]
+            return mock.MagicMock()
+
+        def _fake_dispatch(_scr, timeout_s=4.0):
+            # Simulate SIMetrix writing PONG to the ping flag referenced in script
+            txt = _scr.read_text(encoding="ascii")
+            import re as _re
+
+            m = _re.search(r'/file "([^"]+)"', txt)
+            if m:
+                Path(m.group(1)).write_text("PONG\n", encoding="ascii")
+
+        with (
+            mock.patch("src.runner.list_running_simetrix_pids", side_effect=lambda: list(state["pids"])),
+            mock.patch("src.runner.subprocess.Popen", side_effect=_fake_popen),
+            mock.patch.object(runner, "dispatch_script", side_effect=_fake_dispatch),
+        ):
+            pids1 = runner.ensure_gui_running(verify_responsive=True, auto_launch=True)
+            self.assertEqual(pids1, [42424])
+            self.assertEqual(len(state["popen_calls"]), 1)
+            _, kw = state["popen_calls"][0]
+            import subprocess as _sp
+
+            self.assertEqual(kw["stdin"], _sp.DEVNULL)
+            self.assertEqual(kw["stdout"], _sp.DEVNULL)
+            self.assertEqual(kw["stderr"], _sp.DEVNULL)
+            self.assertTrue(kw["close_fds"])
+            # Second call sees [42424] already running -> must NOT launch a second instance
+            pids2 = runner.ensure_gui_running(verify_responsive=False, auto_launch=True)
+            self.assertEqual(pids2, [42424])
+            self.assertEqual(len(state["popen_calls"]), 1)
 
     def test_mcp_server_registers_30_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())

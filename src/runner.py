@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -1588,6 +1589,9 @@ def _parse_simplis_t2_to_csv(
     return {"ok": True, "csv_path": str(dst.resolve()), "num_points": len(rows), "columns": out_headers}
 
 
+_GUI_LAUNCH_LOCK = threading.Lock()
+
+
 class SimplisRunner:
     """Executes isolated SIMPLIS simulations via a running SIMetrix (<= 9.1) GUI."""
 
@@ -1611,18 +1615,85 @@ class SimplisRunner:
                     break
         self.simetrix_version = str(self.config["simetrix"].get("version", ""))
         self.delivery_method = self.config["command_delivery"]["preferred_method"]
-        self.instance_policy = self.config["license"].get("instance_policy", "gui_reuse_only")
+        lic_cfg = self.config.get("license") or {}
+        self.instance_policy = lic_cfg.get("instance_policy", "gui_reuse_only")
+        self.auto_launch_gui = bool(lic_cfg.get("auto_launch_gui", False))
+        self.auto_launch_minimized = bool(lic_cfg.get("auto_launch_minimized", True))
+        self.auto_launch_timeout_s = float(lic_cfg.get("auto_launch_timeout_s", 35.0))
         self.default_timeout_s = float(self.config.get("runtime", {}).get("default_timeout_s", 120))
         self.poll_interval_s = float(self.config.get("runtime", {}).get("poll_interval_s", 0.25))
         self.workdir = PROJECT_ROOT / self.config.get("runtime", {}).get("workdir", "workdir")
         self.workdir.mkdir(parents=True, exist_ok=True)
 
-    def ensure_gui_running(self, verify_responsive: bool = False) -> list[int]:
+    def _launch_gui_and_wait(self) -> list[int]:
+        """Launch ONE SIMetrix GUI instance (minimized by default, zero stdio pipe inheritance) and wait until ready."""
+        with _GUI_LAUNCH_LOCK:
+            # Double-check inside lock so concurrent callers never spawn duplicate GUI instances
+            pids = list_running_simetrix_pids()
+            if pids:
+                return pids
+
+            exe_path = Path(self.simetrix_exe)
+            if not exe_path.is_file():
+                raise RuntimeError(f"Cannot auto-launch SIMetrix GUI: executable not found at {exe_path}")
+
+            popen_kwargs: dict[str, Any] = {
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+                "close_fds": True,
+                "cwd": str(exe_path.parent),
+            }
+            if sys.platform == "win32":
+                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                if self.auto_launch_minimized:
+                    si = subprocess.STARTUPINFO()
+                    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    si.wShowWindow = 7  # SW_SHOWMINNOACTIVE: minimized without stealing keyboard focus
+                    popen_kwargs["startupinfo"] = si
+
+            subprocess.Popen([str(exe_path)], **popen_kwargs)
+
+            deadline = time.monotonic() + max(5.0, self.auto_launch_timeout_s)
+            ping_flag = self.workdir / f"_gui_launch_ping_{uuid.uuid4().hex[:6]}.flag"
+            ping_scr = self.workdir / f"_gui_launch_ping_{uuid.uuid4().hex[:6]}.sxscr"
+            ping_scr.write_text(
+                f'Show /plain /force /file "{sx_path(ping_flag)}" \'PONG\'\n',
+                encoding="ascii",
+            )
+            try:
+                while time.monotonic() < deadline:
+                    pids = list_running_simetrix_pids()
+                    if pids:
+                        ping_flag.unlink(missing_ok=True)
+                        self.dispatch_script(ping_scr, timeout_s=4.0)
+                        if self._wait_flag(ping_flag, timeout_s=2.0, auto_dismiss_dialogs=False):
+                            return pids
+                    time.sleep(0.5)
+            finally:
+                ping_flag.unlink(missing_ok=True)
+                ping_scr.unlink(missing_ok=True)
+
+            raise RuntimeError(
+                f"Auto-launched SIMetrix.exe ({exe_path}), but GUI did not become responsive within "
+                f"{self.auto_launch_timeout_s:.0f}s (check license checkout or startup dialog)."
+            )
+
+    def ensure_gui_running(
+        self,
+        verify_responsive: bool = False,
+        *,
+        auto_launch: bool | None = None,
+    ) -> list[int]:
         pids = list_running_simetrix_pids()
+        should_launch = self.auto_launch_gui if auto_launch is None else bool(auto_launch)
         if not pids:
+            if should_launch:
+                return self._launch_gui_and_wait()
             raise RuntimeError(
                 "No running SIMetrix.exe GUI process detected. "
-                "Per license policy (gui_reuse_only), please open SIMetrix/SIMPLIS GUI first."
+                "Per license policy (gui_reuse_only), please open SIMetrix/SIMPLIS GUI first "
+                "(or set `license.auto_launch_gui: true` in config.yaml to auto-launch one minimized instance)."
             )
         if verify_responsive:
             dismiss_simetrix_dialogs(pids)

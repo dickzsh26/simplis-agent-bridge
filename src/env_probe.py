@@ -640,6 +640,9 @@ def write_config(
             "type": lic_info.get("license_type", "Unknown"),
             "is_elements_free": lic_info.get("is_elements_free", False),
             "instance_policy": lic_info.get("instance_policy", "gui_reuse_only"),
+            "auto_launch_gui": False,
+            "auto_launch_minimized": True,
+            "auto_launch_timeout_s": 35,
         },
         "command_delivery": {
             "preferred_method": selected_method,
