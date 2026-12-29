@@ -9,6 +9,7 @@ data/symbol_pins.json
 output/
 
 # Python / Packaging / OS caches
+.venv/
 __pycache__/
 *.pyc
 *.pyo
