@@ -360,6 +360,97 @@ def summarize_topology(schematic: Path | str) -> dict[str, Any]:
     }
 
 
+def diff_topologies(before_path: Path | str, after_path: Path | str) -> dict[str, Any]:
+    """Zero-GUI NetGraph, component (value/symbol/subblock), variable & analysis diff between two `.sxsch`/`.sxcmp` files."""
+    try:
+        before = summarize_topology(before_path)
+        after = summarize_topology(after_path)
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+
+    def _comp_map(summary: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        counts: dict[str, int] = {}
+        for items in (summary.get("components_by_category") or {}).values():
+            for it in items:
+                base = str(it["ref"])
+                n = counts.get(base, 0) + 1
+                counts[base] = n
+                key = base if n == 1 else f"{base}#{n}"
+                out[key] = it
+        return out
+
+    b_comps = _comp_map(before)
+    a_comps = _comp_map(after)
+    added_comps = sorted(set(a_comps) - set(b_comps))
+    removed_comps = sorted(set(b_comps) - set(a_comps))
+    value_changes: dict[str, dict[str, str]] = {}
+    symbol_changes: dict[str, dict[str, str]] = {}
+    for ref in sorted(set(b_comps) & set(a_comps)):
+        bv = str(b_comps[ref].get("value") or "")
+        av = str(a_comps[ref].get("value") or "")
+        if bv != av:
+            value_changes[ref] = {"before": bv, "after": av}
+        bsym = str(b_comps[ref].get("symbol") or "")
+        asym = str(a_comps[ref].get("symbol") or "")
+        if bsym != asym:
+            symbol_changes[ref] = {"before": bsym, "after": asym}
+
+    b_nets: dict[str, list[str]] = before.get("net_connectivity") or {}
+    a_nets: dict[str, list[str]] = after.get("net_connectivity") or {}
+    added_nets = sorted(set(a_nets) - set(b_nets))
+    removed_nets = sorted(set(b_nets) - set(a_nets))
+    modified_nets: dict[str, dict[str, list[str]]] = {}
+    for net in sorted(set(b_nets) & set(a_nets)):
+        bs, as_ = set(b_nets[net]), set(a_nets[net])
+        if bs != as_:
+            modified_nets[net] = {
+                "added_pins": sorted(as_ - bs),
+                "removed_pins": sorted(bs - as_),
+            }
+
+    b_vars = before.get("variables") or {}
+    a_vars = after.get("variables") or {}
+    var_changes = {
+        k: {"before": b_vars.get(k), "after": a_vars.get(k)}
+        for k in sorted(set(b_vars) | set(a_vars))
+        if b_vars.get(k) != a_vars.get(k)
+    }
+
+    b_an = list(before.get("analyses") or [])
+    a_an = list(after.get("analyses") or [])
+    analyses_changed = b_an != a_an
+
+    changed = bool(
+        added_comps
+        or removed_comps
+        or value_changes
+        or symbol_changes
+        or added_nets
+        or removed_nets
+        or modified_nets
+        or var_changes
+        or analyses_changed
+    )
+    return {
+        "ok": True,
+        "changed": changed,
+        "before_schematic": before["schematic"],
+        "after_schematic": after["schematic"],
+        "added_components": added_comps,
+        "removed_components": removed_comps,
+        "component_value_changes": value_changes,
+        "component_symbol_changes": symbol_changes,
+        "added_nets": added_nets,
+        "removed_nets": removed_nets,
+        "modified_nets": modified_nets,
+        "variable_changes": var_changes,
+        "analyses_changed": analyses_changed,
+        "analyses_before": b_an if analyses_changed else [],
+        "analyses_after": a_an if analyses_changed else [],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Zero-GUI reverse topology semantic extractor for .sxsch/.sxcmp")
     parser.add_argument("--schematic", required=True, help="Path to .sxsch or .sxcmp file")

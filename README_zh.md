@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-27%20tools%20(stdio)-teal.svg)](#本地-mcp-server27-个工具)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-30%20tools%20(stdio)-teal.svg)](#本地-mcp-server30-个工具)
 
 [English](README.md) | 简体中文
 
@@ -19,7 +19,7 @@
 1. **≤ 9.1 全兼容，零源工程污染**：不依赖 SIMetrix 9.2+ 内嵌 Python API，完全基于 `SxCommand.exe` / `SIMetrix.exe /i /s` + 原生 `.sxscr` 脚本 + 磁盘 CSV/LOG 交换；所有仿真均在 `workdir/<job_id>/` 隔离副本执行（支持多层 `.sxcmp`/`.sxsch` 子电路与 `.INCLUDE`/`.LIB` 递归暂存，安全适配只读 NAS/UNC 仓库）。
 2. **闭环验证与自动调参**：支持 POP / AC Bode / TRAN 自动化仿真与默认静默后台画图（不弹多余波形窗、使用 `CloseSheet /noerr /force` 无未保存弹窗）；POP 不收敛时自动触发原生 `.TRAN` 热身 + `.OPTIONS POP_USE_TRAN_SNAPSHOT` 快照自愈；内置对数空间 Nelder-Mead 补偿器自动整定与 E24 标准值规整。
 3. **确定性原理图生成与安全增量改图**：通过「YAML 拓扑规格 → Python 确定性布局编译器 → `.sxscr` → `.sxsch` + `Netlist /diag` 校验」解耦 LLM 与坐标，基于本机实测校准引脚表（`pin_calibrator.py`）支持双轨功率级、隔离型半桥 LLC、整体连线控制模块及加密 IC 模板挂载；另提供纯 ASCII/GUI 双模式增量改图（`schematic_patcher.py`）。
-4. **27 工具本地 stdio FastMCP Server + 层次化 `.sxcmp` 组件全生命周期**：除原有 18 个仿真/建图/整定/扫参工具外，新增 9 个 `.sxcmp` 组件工具——支持从 YAML 生成可下钻（`Descend Into`）层次化组件（坐标/四边引脚布局 + SIMPLIS `TabValueDialog` 参数弹窗）、将任意已有 `.sxcmp` 逆向解析为 YAML 清单并做行级增量回写（带字节级备份、锁文件/陈旧冲突校验、子电路引用保护与 `.GLOBALVAR` 同步）、将修改后的模板/可见性同步到父图已放置实例，以及本地 `127.0.0.1` 令牌保护的所见即所得 HTML 弹窗布局编辑器。
+4. **30 工具本地 stdio FastMCP Server + 顶层解析设计/S-Z-FRA 稳定性 + `.sxcmp` 组件全生命周期**：涵盖第一性原理功率定型与补偿综合（`simplis_design_calc`）、时域 Lock-In FRA 频响提取（`simplis_analyze_fra`）、理论/POP-AC/FRA 三轨物理归因比对与 Z 平面极点/LCO 判据（`simplis_compare_stability`）、全局最小 GM 环路评估、中英双语器件检索、原理图 NetGraph 连通性 Diff，以及可下钻 `.sxcmp` 组件生成、YAML 清单行级回写、父图实例同步与本地所见即所得 HTML 弹窗编辑器。
 
 ---
 
@@ -116,7 +116,7 @@ python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch
 
 ---
 
-## 本地 MCP Server（27 个工具）
+## 本地 MCP Server（30 个工具）
 
 | MCP 工具 | 是否需要 GUI | 功能说明 |
 | :--- | :---: | :--- |
@@ -125,12 +125,15 @@ python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch
 | `simplis_get_active_context` | 是 | 获取当前打开的原理图列表、激活图纸路径、已选器件与内存中已加载的数据组 |
 | `simplis_inspect_hierarchy` | 否 | 只读解析多层 `.sxsch`/`.sxcmp` 层次树、`.VAR`/`.GLOBALVAR`、顶层器件与探针（支持 `schematic="active"`） |
 | `simplis_lint_schematic` | 否 | 静态原理图检查（缺失子块/包含文件、`.PRINT ALL`、缺 `PSP_NPT`、跨层变量遮蔽与冲突） |
-| `simplis_summarize_topology` | 否 | 零 GUI 反向语义拓扑提取（重建引脚-网络邻接表、器件分类与拓扑类型研判） |
-| `simplis_search_library` | 否 | 检索本机 `.sxslb` 符号与 `.lb`/`.lib` 模型（返回引脚、`SIMPLIS_TEMPLATE` 与校准状态） |
+| `simplis_summarize_topology` | 否 | 零 GUI 反向语义拓扑提取（重建引脚-网络邻接表；传 `compare_with` 可做两图 NetGraph 连通性 Diff） |
+| `simplis_search_library` | 否 | 中英双语检索本机 `.sxslb` 符号与 `.lb`/`.lib` 模型（支持「数字PID/斜坡/光耦/波特探针」等 55+ 中文别名） |
 | `simplis_patch_schematic` | ASCII: 否 / 挂载: 是 | 安全增量改图（`set_prop`/`set_var`/`strip_print_all`/`disable_probe`/`add_vprobe`/`add_shunt_rc`/`add_ac_injection`） |
+| `simplis_design_calc` | 否 | 顶层第一性原理定型（Buck/多相/Boost/Buck-Boost/Flyback/LLC）、Type-II/III/OTA/数字 PID 综合与 PCM/ACOT 稳定性校核 |
 | `simplis_run_sim` | 是 | 隔离副本跑 **SIMPLIS**（含 POP 快照自愈与报错窗静默清理）或 **SIMetrix SPICE**（`.OP`/`.DC`/`.AC`/`.TRAN`），支持 `schematic="active"` |
 | `simplis_query_results` | 是 | 免重跑查询现有内存组或磁盘 `.sxdat`：列向量、按需补导漏探节点 CSV、提取 POP/稳态工作点汇总 |
-| `simplis_extract_metrics` | 否 | 提取 AC Bode（$f_c$/PM/GM）与 TRAN（稳态/纹波/软启/负载阶跃/多相均流）并出图（支持 `return_image=True`） |
+| `simplis_extract_metrics` | 否 | 提取 AC Bode（$f_c$/PM/全穿越点全局最小 GM）与 TRAN 指标并出图（支持 `.csv.gz` 与 `return_image=True`） |
+| `simplis_analyze_fra` | 否 | 时域 Lock-In 正交 DFT 频响提取（支持非线性/数字/ACOT/Verilog 环路单频或多正弦相干扫频与 Bode 出图） |
+| `simplis_compare_stability` | 否 | S/Z 域闭环极点与 LCO 极限环校核，以及理论 / POP+AC / FRA 三轨 Bode 对比与物理偏差归因（延时 ns / 增益偏置 / 高频差异） |
 | `simplis_measure` | 否 | 安全 AST `.meas` 表达式引擎（`rms`/`avg`/`integ`/`freq`/`duty`/`pp`/`pk`）与功率级应力/效率/ZVS 分析 |
 | `simplis_sweep_params` | 是 | Grid / Corner / Monte Carlo + Worst-Case 扫参（3σ 良率与分布直方图，支持 `async_mode=True`） |
 | `simplis_auto_tune` | 是 | 对数空间闭环补偿器自动整定 + E24 标称化 + 前后 Bode 对比图（支持异步与内联图像返回） |
@@ -188,7 +191,8 @@ python -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 
 ## 致谢
 
-层次化 `.sxcmp` 组件生成、YAML 清单增量编辑、父图实例同步与所见即所得 HTML 编辑器模块吸收并融合自社区贡献 [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge)（已在本仓库适配 `CloseSheet /noerr /force`、隔离目录、零外部依赖离线测试与 `verify.py` 门禁）。
+- 层次化 `.sxcmp` 组件生成、YAML 清单增量编辑、父图实例同步与所见即所得 HTML 编辑器模块吸收并融合自社区贡献 [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge)（已在本仓库适配 `CloseSheet /noerr /force`、隔离目录、零外部依赖离线测试与 `verify.py` 门禁）。
+- 顶层第一性原理定型计算器（`design_calc.py`）、S/Z 域与三轨稳定性物理归因引擎（`stability.py`）、时域 Lock-In FRA 思路、全局最小 GM 判据、中英双语器件别名及扩充 SIMPLIS/Verilog 错误码诊断规则吸收适配自 [Liuxd-1230/simplis-automation](https://github.com/Liuxd-1230/simplis-automation)（MIT License）。
 
 ---
 

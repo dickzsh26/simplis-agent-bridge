@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import ast
+import cmath
 import csv
+import gzip
 import json
 import math
 import operator
@@ -39,7 +41,8 @@ def load_csv_columns(csv_path: Path | str) -> dict[str, np.ndarray]:
     if not path.is_file():
         raise FileNotFoundError(f"CSV file not found: {path}")
 
-    with path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+    opener = gzip.open if path.suffix.lower() == ".gz" else open
+    with opener(path, "rt", encoding="utf-8", errors="replace", newline="") as fh:
         reader = csv.reader(fh)
         rows = [r for r in reader if r and any(cell.strip() for cell in r)]
 
@@ -95,6 +98,8 @@ class BodeMetrics:
     min_freq_hz: float | None = None
     max_freq_hz: float | None = None
     num_zero_db_crossings: int = 0
+    num_phase_crossings: int = 0
+    phase_crossings: list[dict[str, float]] = field(default_factory=list)
     phase_convention: str = "simplis_bode"
     stable: bool | None = None
     warnings: list[str] = field(default_factory=list)
@@ -155,8 +160,12 @@ def analyze_bode(ac_csv: Path | str, phase_convention: str = "auto") -> BodeMetr
     if phase_convention == "auto":
         low_ph = float(np.median(phase[: min(3, len(phase))]))
         conv = "simplis_bode" if low_ph > -20.0 else "standard_negative"
-    else:
+    elif phase_convention in ("simplis_bode", "standard_negative"):
         conv = phase_convention
+    else:
+        raise ValueError(
+            f"Unsupported phase_convention {phase_convention!r}; expected 'auto', 'simplis_bode', or 'standard_negative'."
+        )
 
     # Convert phase into margin-to-instability angle (0 deg = instability boundary)
     phase_margin_curve = phase if conv == "simplis_bode" else (phase + 180.0)
@@ -202,24 +211,42 @@ def analyze_bode(ac_csv: Path | str, phase_convention: str = "auto") -> BodeMetr
     else:
         metrics.warnings.append("No 0 dB gain crossover found in swept frequency range.")
 
-    # Find phase crossover (where phase_margin_curve crosses 0 deg downward)
+    # Find ALL instability phase crossings (multiples of 360 deg on phase_margin_curve, both directions)
     gm_candidates: list[tuple[float, float]] = []
     for i in range(len(freq) - 1):
         p1, p2 = float(phase_margin_curve[i]), float(phase_margin_curve[i + 1])
-        if p1 >= 0.0 and p2 < 0.0:
-            fp = _interp_crossing_logf(freq, phase_margin_curve, 0.0, i)
-            frac = (math.log10(fp) - math.log10(float(freq[i]))) / max(
-                1e-12, math.log10(float(freq[i + 1])) - math.log10(float(freq[i]))
-            )
-            g_at_fp = float(gain[i] + frac * (gain[i + 1] - gain[i]))
-            gm_candidates.append((fp, -g_at_fp))
+        if p1 == p2:
+            continue
+        p_lo, p_hi = min(p1, p2), max(p1, p2)
+        k_start = math.ceil(p_lo / 360.0)
+        k_end = math.floor(p_hi / 360.0)
+        for k in range(k_start, k_end + 1):
+            target = k * 360.0
+            if target > 0.0:
+                continue  # ignore positive +360 deg crossings; instability is at 0, -360, -720, ...
+            if (p1 >= target > p2) or (p1 <= target < p2):
+                fp = _interp_crossing_logf(freq, phase_margin_curve, target, i)
+                frac = (math.log10(fp) - math.log10(float(freq[i]))) / max(
+                    1e-12, math.log10(float(freq[i + 1])) - math.log10(float(freq[i]))
+                )
+                g_at_fp = float(gain[i] + frac * (gain[i + 1] - gain[i]))
+                gm_candidates.append((fp, -g_at_fp))
 
+    metrics.num_phase_crossings = len(gm_candidates)
+    metrics.phase_crossings = [
+        {"freq_hz": round(fp, 2), "gain_margin_db": round(gm_v, 2)} for fp, gm_v in gm_candidates
+    ]
     if gm_candidates:
-        # Prefer first phase crossover above fc (or first overall)
-        chosen = next((c for c in gm_candidates if metrics.crossover_freq_hz is None or c[0] >= metrics.crossover_freq_hz * 0.8), gm_candidates[0])
+        # Report global minimum GM across all downward phase crossings (prevents false stability on multi-crossing loops)
+        chosen = min(gm_candidates, key=lambda c: c[1])
         metrics.phase_crossover_freq_hz = round(chosen[0], 2)
         metrics.phase_crossover_freq_khz = round(chosen[0] / 1e3, 3)
         metrics.gain_margin_db = round(chosen[1], 2)
+        if len(gm_candidates) > 1:
+            metrics.warnings.append(
+                f"Multiple phase crossings detected ({len(gm_candidates)}); reporting global minimum GM "
+                f"({metrics.gain_margin_db} dB @ {metrics.phase_crossover_freq_khz} kHz)."
+            )
     else:
         metrics.warnings.append("Phase did not cross 0 deg boundary in swept frequency range (GM > swept band).")
 
@@ -1057,6 +1084,247 @@ def analyze_power_stage(
         "switching": switching,
         "efficiency": efficiency,
         "zvs": zvs,
+    }
+
+
+def analyze_fra(
+    tran_csv: Path | str,
+    *,
+    input_col: str,
+    output_col: str,
+    freqs_hz: list[float] | tuple[float, ...],
+    t_start_us: float | None = None,
+    t_end_us: float | None = None,
+    negate: bool = True,
+    bode_png: Path | str | None = None,
+    title: str = "Time-Domain Lock-In FRA",
+) -> dict[str, Any]:
+    """Extract frequency response from a transient CSV via exact integer-cycle Lock-In quadrature DFT.
+
+    Enables loop-gain / transfer-function extraction on nonlinear, digital, Verilog, or ACOT loops
+    where SIMPLIS `.AC` cannot directly linearize. Supports single-tone or multi-sine excitation
+    (automatically locking coherent harmonic tones to their common fundamental period).
+    """
+    freq_list = sorted({float(f) for f in freqs_hz})
+    if not freq_list or any(not math.isfinite(f) or f <= 0.0 for f in freq_list):
+        raise ValueError("freqs_hz must be a non-empty list of finite positive frequencies.")
+
+    cols = load_csv_columns(tran_csv)
+    t_col = _find_col(cols, ["time", "t"])
+    if not t_col:
+        raise ValueError(f"Missing time column in {tran_csv}; found {list(cols.keys())}")
+    x_key = _find_col(cols, [input_col])
+    y_key = _find_col(cols, [output_col])
+    if not x_key:
+        raise ValueError(f"input_col '{input_col}' not found in {tran_csv}; available: {list(cols.keys())}")
+    if not y_key:
+        raise ValueError(f"output_col '{output_col}' not found in {tran_csv}; available: {list(cols.keys())}")
+
+    t = cols[t_col]
+    x = cols[x_key]
+    y = cols[y_key]
+    mask = np.isfinite(t) & np.isfinite(x) & np.isfinite(y)
+    t, x, y = t[mask], x[mask], y[mask]
+    # Stable mergesort preserves (y_before, y_after) ordering at duplicate SIMPLIS PWL switching timestamps
+    order = np.argsort(t, kind="mergesort")
+    t, x, y = t[order], x[order], y[order]
+    if len(t) < 4:
+        raise ValueError(f"Insufficient transient samples ({len(t)}) for FRA in {tran_csv}")
+
+    def _interp_at_boundary(t_arr: np.ndarray, v_arr: np.ndarray, t_val: float, *, side: str) -> float:
+        """Evaluate piecewise-linear signal at `t_val` preserving duplicate-timestamp step limits."""
+        idx = int(np.searchsorted(t_arr, t_val, side="right" if side == "right" else "left"))
+        if side == "right":
+            # Right-limit at window start: if duplicate timestamps exist at t_val, take the last point at t_val
+            if idx > 0 and t_arr[idx - 1] == t_val:
+                return float(v_arr[idx - 1])
+            if idx == 0:
+                return float(v_arr[0])
+            if idx >= len(t_arr):
+                return float(v_arr[-1])
+            t0, t1 = float(t_arr[idx - 1]), float(t_arr[idx])
+            frac = (t_val - t0) / max(1e-30, t1 - t0)
+            return float(v_arr[idx - 1] + frac * (v_arr[idx] - v_arr[idx - 1]))
+        # Left-limit at window end: if duplicate timestamps exist at t_val, take the first point at t_val
+        if idx < len(t_arr) and t_arr[idx] == t_val:
+            return float(v_arr[idx])
+        if idx == 0:
+            return float(v_arr[0])
+        if idx >= len(t_arr):
+            return float(v_arr[-1])
+        t0, t1 = float(t_arr[idx - 1]), float(t_arr[idx])
+        frac = (t_val - t0) / max(1e-30, t1 - t0)
+        return float(v_arr[idx - 1] + frac * (v_arr[idx] - v_arr[idx - 1]))
+
+    eff_start = float(t[0]) if t_start_us is None else float(t_start_us) * 1e-6
+    eff_end = float(t[-1]) if t_end_us is None else float(t_end_us) * 1e-6
+    if not (float(t[0]) - 1e-15 <= eff_start < eff_end <= float(t[-1]) + 1e-15):
+        raise ValueError(
+            f"FRA window [{eff_start*1e6:.3f}, {eff_end*1e6:.3f}] us outside data span "
+            f"[{t[0]*1e6:.3f}, {t[-1]*1e6:.3f}] us."
+        )
+
+    f_min = freq_list[0]
+    coherent = len(freq_list) > 1 and all(abs(f / f_min - round(f / f_min)) <= 1e-6 for f in freq_list[1:])
+    common_period = (1.0 / f_min) if coherent else None
+
+    sign = -1.0 if negate else 1.0
+    points: list[dict[str, float]] = []
+    cycles_per_freq: dict[str, int] = {}
+
+    for f_hz in freq_list:
+        period = 1.0 / f_hz
+        unit_p = common_period if common_period is not None else period
+        n_units = int(math.floor((eff_end - eff_start) / unit_p + 1e-12))
+        if n_units < 1:
+            raise ValueError(
+                f"FRA window ({(eff_end - eff_start)*1e6:.3f} us) has < 1 complete cycle for {f_hz:g} Hz "
+                f"(period {period*1e6:.3f} us)."
+            )
+        t_win_end = eff_start + n_units * unit_p
+        n_cycles = int(round((t_win_end - eff_start) * f_hz))
+        cycles_per_freq[f"{f_hz:g}"] = n_cycles
+
+        mid_mask = (t > eff_start) & (t < t_win_end)
+        # Preserve interior duplicate timestamps verbatim (no np.interp overwrite of switching edges!)
+        tw = np.concatenate(([eff_start], t[mid_mask], [t_win_end]))
+        xw = np.concatenate(
+            ([_interp_at_boundary(t, x, eff_start, side="right")], x[mid_mask], [_interp_at_boundary(t, x, t_win_end, side="left")])
+        )
+        yw = np.concatenate(
+            ([_interp_at_boundary(t, y, eff_start, side="right")], y[mid_mask], [_interp_at_boundary(t, y, t_win_end, side="left")])
+        )
+        xw = xw - _trapz(xw, tw) / (t_win_end - eff_start)
+        yw = yw - _trapz(yw, tw) / (t_win_end - eff_start)
+
+        omega = 2.0 * math.pi * f_hz
+        ang = omega * (tw - eff_start)
+        c_vec = np.cos(ang)
+        s_vec = np.sin(ang)
+        scale = 2.0 / (t_win_end - eff_start)
+        x_ph = complex(scale * _trapz(xw * c_vec, tw), -scale * _trapz(xw * s_vec, tw))
+        y_ph = complex(scale * _trapz(yw * c_vec, tw), -scale * _trapz(yw * s_vec, tw))
+        if abs(x_ph) <= 1e-18:
+            raise ValueError(f"Input excitation phasor is zero at {f_hz:g} Hz.")
+        h = sign * (y_ph / x_ph)
+        mag = abs(h)
+        mag_db = 20.0 * math.log10(max(mag, 1e-15))
+        phase_deg = math.degrees(cmath.phase(h))
+        points.append(
+            {
+                "freq_hz": float(f_hz),
+                "real": float(h.real),
+                "imag": float(h.imag),
+                "mag": float(mag),
+                "mag_db": round(float(mag_db), 4),
+                "phase_deg": round(float(phase_deg), 3),
+            }
+        )
+
+    bode_summary: dict[str, Any] = {
+        "crossover_freq_hz": None,
+        "crossover_freq_khz": None,
+        "phase_margin_deg": None,
+        "gain_margin_db": None,
+        "phase_crossover_freq_hz": None,
+        "stable": None,
+    }
+    if len(points) >= 2:
+        f_arr = np.array([p["freq_hz"] for p in points], dtype=float)
+        g_arr = np.array([p["mag_db"] for p in points], dtype=float)
+        ph_arr = _unwrap_phase_deg(np.array([p["phase_deg"] for p in points], dtype=float))
+        for p, ph_u in zip(points, ph_arr, strict=True):
+            p["phase_unwrapped_deg"] = round(float(ph_u), 3)
+        pm_curve = ph_arr + 180.0
+        falling_crossings: list[tuple[float, float]] = []
+        all_crossings: list[tuple[float, float]] = []
+        for i in range(len(f_arr) - 1):
+            g1, g2 = float(g_arr[i]), float(g_arr[i + 1])
+            if (g1 >= 0.0 and g2 < 0.0) or (g1 <= 0.0 and g2 > 0.0):
+                fc = _interp_crossing_logf(f_arr, g_arr, 0.0, i)
+                frac = (math.log10(fc) - math.log10(float(f_arr[i]))) / max(
+                    1e-12, math.log10(float(f_arr[i + 1])) - math.log10(float(f_arr[i]))
+                )
+                pm = float(pm_curve[i] + frac * (pm_curve[i + 1] - pm_curve[i]))
+                all_crossings.append((fc, pm))
+                if g1 >= 0.0 and g2 < 0.0:
+                    falling_crossings.append((fc, pm))
+        chosen_fc = falling_crossings[-1] if falling_crossings else (all_crossings[-1] if all_crossings else None)
+        if chosen_fc is not None:
+            fc, pm = chosen_fc
+            bode_summary["crossover_freq_hz"] = round(fc, 2)
+            bode_summary["crossover_freq_khz"] = round(fc / 1e3, 3)
+            bode_summary["phase_margin_deg"] = round(pm, 2)
+
+        gm_cands: list[tuple[float, float]] = []
+        for i in range(len(f_arr) - 1):
+            p1, p2 = float(pm_curve[i]), float(pm_curve[i + 1])
+            if p1 == p2:
+                continue
+            p_lo, p_hi = min(p1, p2), max(p1, p2)
+            for k in range(math.ceil(p_lo / 360.0), math.floor(p_hi / 360.0) + 1):
+                target = k * 360.0
+                if target > 0.0:
+                    continue
+                if (p1 >= target > p2) or (p1 <= target < p2):
+                    fp = _interp_crossing_logf(f_arr, pm_curve, target, i)
+                    frac = (math.log10(fp) - math.log10(float(f_arr[i]))) / max(
+                        1e-12, math.log10(float(f_arr[i + 1])) - math.log10(float(f_arr[i]))
+                    )
+                    g_fp = float(g_arr[i] + frac * (g_arr[i + 1] - g_arr[i]))
+                    gm_cands.append((fp, -g_fp))
+        if gm_cands:
+            best_fp, min_gm = min(gm_cands, key=lambda c: c[1])
+            bode_summary["phase_crossover_freq_hz"] = round(best_fp, 2)
+            bode_summary["gain_margin_db"] = round(min_gm, 2)
+        if bode_summary["phase_margin_deg"] is not None:
+            gm_ok = True if bode_summary["gain_margin_db"] is None else (bode_summary["gain_margin_db"] > 0)
+            bode_summary["stable"] = (bode_summary["phase_margin_deg"] > 0) and gm_ok
+
+    out_png: str | None = None
+    if bode_png and len(points) >= 2:
+        png_path = Path(bode_png)
+        png_path.parent.mkdir(parents=True, exist_ok=True)
+        fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(8.5, 6.0), dpi=130)
+        f_khz = [p["freq_hz"] / 1e3 for p in points]
+        ax1.semilogx(f_khz, [p["mag_db"] for p in points], "o-", color="#1d4ed8", lw=1.6, ms=4.5)
+        ax1.axhline(0.0, color="#64748b", ls="--", lw=0.9)
+        ax1.set_ylabel("Magnitude (dB)")
+        ax1.set_title(title)
+        ax1.grid(True, which="both", alpha=0.3)
+        ax2.semilogx(
+            f_khz,
+            [p.get("phase_unwrapped_deg", p["phase_deg"]) for p in points],
+            "o-",
+            color="#d97706",
+            lw=1.6,
+            ms=4.5,
+        )
+        ax2.axhline(-180.0, color="#dc2626", ls="--", lw=0.9)
+        ax2.set_ylabel("Phase (deg)")
+        ax2.set_xlabel("Frequency (kHz)")
+        ax2.grid(True, which="both", alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(png_path)
+        plt.close(fig)
+        out_png = str(png_path.resolve())
+
+    return {
+        "ok": True,
+        "source_csv": str(Path(tran_csv).resolve()),
+        "input_col": x_key,
+        "output_col": y_key,
+        "negate": negate,
+        "window_us": [round(eff_start * 1e6, 4), round(eff_end * 1e6, 4)],
+        "coherent_multisine": coherent,
+        "point_count": len(points),
+        "cycles_per_freq": cycles_per_freq,
+        **bode_summary,
+        "fc_hz": bode_summary["crossover_freq_hz"],
+        "pm_deg": bode_summary["phase_margin_deg"],
+        "gm_db": bode_summary["gain_margin_db"],
+        "points": points,
+        "bode_png": out_png,
     }
 
 

@@ -24,7 +24,7 @@ Python executable: `python` (Python 3.11+ with `requirements.txt` installed)
 
 ## 2. Preferred Entry Points (MCP Tools & Equivalent CLI)
 
-### Option A: Local MCP Server (`simplis`, 27 tools)
+### Option A: Local MCP Server (`simplis`, 30 tools)
 If the `simplis` MCP server is connected, prefer calling its structured tools directly (avoids Windows PowerShell quoting issues). Zero-GUI read-only tools work even when SIMetrix GUI is closed:
 
 | MCP Tool | GUI Needed | Purpose |
@@ -34,12 +34,15 @@ If the `simplis` MCP server is connected, prefer calling its structured tools di
 | `simplis_get_active_context` | Yes | Query open schematics, active schematic path, selected REFs, and loaded memory groups |
 | `simplis_inspect_hierarchy` | No | Read-only inspect multi-level `.sxsch`/`.sxcmp` tree, `.VAR`/`.GLOBALVAR` table, instances & probes (`schematic="active"` supported) |
 | `simplis_lint_schematic` | No | Static schematic/hierarchy lint + cross-layer `.VAR`/`.GLOBALVAR` effective override resolver |
-| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin connectivity extractor for unfamiliar `.sxsch` files |
-| `simplis_search_library` | No | Search local `.sxslb` symbols & `.lb`/`.lib` subcircuits (with pin/template & calibrated alias status) |
+| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin extractor (or NetGraph diff when `compare_with` is set) |
+| `simplis_search_library` | No | Bilingual CN/EN search over local `.sxslb` symbols & `.lb`/`.lib` subcircuits |
 | `simplis_patch_schematic` | ASCII: No / Mount: Yes | Safe incremental patcher (`set_prop`, `set_var`, `strip_print_all`, `disable_probe`, `add_vprobe`, `add_shunt_rc`, `add_ac_injection`) |
+| `simplis_design_calc` | No | First-principles converter sizing (`buck`/`boost`/`buck_boost`/`flyback`/`llc`), compensator synthesis & PCM/ACOT checks |
 | `simplis_run_sim` | Yes | Run isolated **SIMPLIS** (POP/AC/TRAN + POP snapshot auto-recovery) or **SIMetrix SPICE** (`.OP`/`.DC`/`.AC`/`.TRAN`), supports `schematic="active"` |
 | `simplis_query_results` | Yes | Zero-rerun query/export/operating-point summary on existing memory groups or disk `.sxdat` files |
-| `simplis_extract_metrics` | No | Extract AC `fc`/`PM`/`GM` + TRAN `Vout`/`Vpp`/load-step/SS/multiphase metrics & PNGs (`return_image=True` inline) |
+| `simplis_extract_metrics` | No | Extract AC `fc`/`PM`/global-min `GM` + TRAN metrics & PNGs (supports `.csv.gz` & `return_image=True` inline) |
+| `simplis_analyze_fra` | No | Time-domain Lock-In quadrature DFT FRA on transient CSVs for nonlinear/digital/ACOT/Verilog loops (`return_image=True`) |
+| `simplis_compare_stability` | No | S/Z-domain pole/LCO stability check + 3-track Bode comparison (Theory vs POP+AC vs FRA) with physical delay/gain attribution |
 | `simplis_measure` | No | Custom `.meas`-like AST expression engine (`rms`/`avg`/`integ`/`freq`/`duty`) + power-stage stress / efficiency / ZVS check |
 | `simplis_sweep_params` | Yes | Run Grid / Corner / Monte Carlo + Worst-Case sweeps (3σ yield & histogram; supports `async_mode=True`) |
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator optimizer + E24 snapping + before/after Bode PNG (supports `async_mode=True` & `return_image=True`) |

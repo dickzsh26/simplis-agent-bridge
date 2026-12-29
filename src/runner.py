@@ -255,13 +255,55 @@ def diagnose_log_text(err_text: str, dbg_text: str = "", meta: dict[str, str] | 
             category = "general"
             hint = "Inspect the .deck and .err log for details."
             low = blk_s.lower()
-            if "periodic operating point" in low or (
+            if code == "5020" or "without registering the triggering condition" in low:
+                category = "pop_trigger_timeout"
+                hint = (
+                    "POP trigger never fired within MAX_PERIOD (Error 5020). Verify TRIG_GATE is connected to a "
+                    "clean switching node, check THRESHOLD/edge polarity, increase MAX_PERIOD, or enable POP warm-up .TRAN."
+                )
+            elif code in {"5002", "5010", "5015", "5021", "5022", "5025"}:
+                category = "pop_convergence"
+                hint = (
+                    "Check POP trigger gate (TRIG_GATE / TRIG_COND), MAX_PERIOD (> 1.1/fsw), "
+                    "POP_ITRMAX, or enable auto_pop_init (.TRAN warm-up + POP_USE_TRAN_SNAPSHOT)."
+                )
+            elif code == "1014":
+                category = "missing_end_directive"
+                hint = "SIMPLIS Error 1014: append `.END` on its own line at the end of the top-level netlist/deck."
+            elif code == "1032":
+                category = "non_integer_node"
+                hint = "SIMPLIS Error 1032: standalone decks require unsigned integer node numbers or SIMetrix preprocessing (.NODE_MAP)."
+            elif code == "1050":
+                category = "pwl_nseg_limit"
+                hint = "SIMPLIS Error 1050: a single PWL source cannot exceed 253 segments (NSEG<=253); split or use stacked SIN sources."
+            elif code == "1021":
+                category = "netlist_syntax_or_spice_primitive"
+                hint = "SIMPLIS Error 1021: unrecognized device/model or SPICE-only syntax (e.g. behavioral B-source). Replace with SIMPLIS native PWL/library models."
+            elif code == "1075":
+                category = "invalid_analysis_or_option"
+                hint = "SIMPLIS Error 1075: invalid .TRAN/.POP/.AC/.OPTIONS/.PRINT directive arguments or unexpanded template variable."
+            elif code == "1077" or "singular matrix" in low or "floating node" in low or "no dc path to ground" in low:
+                category = "topology_loop_or_singular"
+                hint = (
+                    "Illegal ideal V/C loop, L/I cutset, or floating node (Error 1077 / singular matrix). "
+                    "Add realistic ESR/DCR/Ron or a 1Meg-10Meg bleed resistor to ground."
+                )
+            elif code == "1128":
+                category = "device_or_pwl_def_error"
+                hint = "SIMPLIS Error 1128: missing subcircuit/model or non-monotonic PWL breakpoint table. Check .INCLUDE/.LIB staging and PWL X-Y pairs."
+            elif ".node_map" in low or "missing '#'" in low:
+                category = "node_map_hash_prefix"
+                hint = "Schematic named nodes in SIMPLIS require '#' prefix (e.g. V(#VOUT) or Vec('#VOUT'))."
+            elif any(tok in low for tok in ("iverilog", "simplis_verilog.vpi", "vpi error", "port width mismatch")):
+                category = "verilog_cosim_error"
+                hint = "Verilog-HDL compile or VPI co-simulation failure. Check RTL syntax with iverilog and verify port names/widths match SIMPLIS."
+            elif "periodic operating point" in low or (
                 "pop" in low and ("fail" in low or "converge" in low or "must be performed" in low)
             ):
                 category = "pop_convergence"
                 hint = (
                     "Check POP trigger gate (TRIG_GATE / TRIG_COND), MAX_PERIOD (> 1.1/fsw), "
-                    "POP_ITRMAX, or ensure circuit reaches steady switching before POP launches."
+                    "POP_ITRMAX, or enable auto_pop_init (.TRAN warm-up + POP_USE_TRAN_SNAPSHOT)."
                 )
             elif "no legal device name" in low or "{trig_gate}" in low:
                 category = "pop_trigger_unresolved"

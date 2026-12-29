@@ -7,6 +7,7 @@ requiring a local SIMetrix/SIMPLIS installation.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import math
 import shutil
 import sys
@@ -23,9 +24,11 @@ if str(ROOT) not in sys.path:
 
 from src import mcp_server
 from src.auto_tune import auto_tune_compensator, format_eng_value, parse_eng_value, snap_to_e24
+from src.design_calc import check_acot_stability, check_pcm_slope, size_boost, size_buck, size_llc, synthesize_compensator
 from src.gui_bridge import validate_script_safety
 from src.jobs import JobManager
-from src.metrics import analyze_bode, analyze_power_stage, analyze_transient, measure_signals
+from src.library_index import expand_bilingual_query
+from src.metrics import analyze_bode, analyze_fra, analyze_power_stage, analyze_transient, measure_signals
 from src.runner import (
     TEMPLATES_DIR,
     _extract_child_component_paths,
@@ -33,13 +36,15 @@ from src.runner import (
     _parse_eng_number,
     _parse_spice_op_from_list,
     _rewrite_child_component_paths,
+    diagnose_log_text,
     lint_schematic,
     prepare_simplis_netlist,
     prepare_spice_netlist,
 )
 from src.schematic_patcher import patch_schematic
+from src.stability import compare_stability_tracks, lco_criterion, load_bode_track_from_csv
 from src.sweep import _expand_cases, compute_mc_statistics, plot_mc_histogram
-from src.topology_summary import summarize_topology
+from src.topology_summary import diff_topologies, summarize_topology
 
 
 class TestSimplisAgentBridgeOffline(unittest.TestCase):
@@ -383,7 +388,182 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
         self.assertEqual(call_count["n"], 1)
         self.assertEqual(res["total_evals"], 1)
 
-    def test_mcp_server_registers_27_tools(self) -> None:
+    def test_v050_design_calc_fra_global_gm_stability_bilingual_and_diff(self) -> None:
+        # 1. Design-first power sizing & compensator synthesis
+        buck = size_buck(vin=12.0, vout=1.2, iout=40.0, fsw=500e3, n_phases=4, di_step=20.0, dv_step_max=0.03)
+        self.assertGreater(buck["plant_spec"]["f_lc_hz"], 0.0)
+        self.assertGreater(buck["plant_spec"]["f_esr_hz"], 0.0)
+        self.assertLess(buck["ripple_cancellation_kc"], 1.0)
+        comp = synthesize_compensator(buck, fc_hz=50e3, pm_target_deg=60.0, comp_type="type3")
+        self.assertEqual(comp["comp_type"], "type3")
+        self.assertIn("components", comp)
+        boost = size_boost(vin=12.0, vout=24.0, iout=2.0, fsw=300e3)
+        self.assertGreater(boost["dynamics"]["f_rhpz_hz"], 0.0)
+        llc = size_llc(vin_nom=400.0, vin_min=360.0, vin_max=420.0, vout=12.0, iout=25.0, fr_hz=100e3)
+        self.assertGreater(llc["turns_ratio_n"], 0.0)
+        self.assertIn("tank", llc)
+        self.assertTrue(check_pcm_slope(vin=12.0, vout=5.0, l_h=4.7e-6, fsw=500e3, se_slope=1e6)["stable"])
+        self.assertIn("stable", check_acot_stability(ton_s=500e-9, c_out=47e-6, esr_ohm=10e-3))
+
+        # 2. Global minimum GM across multiple phase crossings + transparent .csv.gz support
+        multi_csv = self.tmp / "multi_gm.csv.gz"
+        freqs = [1e3, 1e4, 5e4, 1e5, 2e5, 3e5, 5e5, 8e5]
+        gains = [30.0, 10.0, 0.0, -12.0, -8.0, -3.0, -2.0, -20.0]
+        # Two downward crossings of 0 deg (SIMPLIS Bode convention): @~100kHz (GM=12dB) and @~500kHz (GM=2dB)
+        phases = [80.0, 65.0, 55.0, -5.0, 15.0, 10.0, -5.0, -40.0]
+        with gzip.open(multi_csv, "wt", encoding="utf-8") as fh:
+            fh.write("freq,gain_db,phase_deg\n")
+            for f, g, p in zip(freqs, gains, phases, strict=True):
+                fh.write(f"{f:.6e},{g:.4f},{p:.4f}\n")
+        bm = analyze_bode(multi_csv, phase_convention="simplis_bode")
+        # 55->-5 (down), -5->+15 (up), 10->-5 (down) = 3 phase crossings; global min GM is ~2 dB
+        self.assertEqual(bm.num_phase_crossings, 3)
+        self.assertLess(bm.gain_margin_db or 99.0, 5.0)
+
+        # 3. Time-domain Lock-In quadrature DFT FRA on coherent multi-sine transient CSV
+        t = np.linspace(0.0, 2e-3, 20001)
+        f1, f2 = 1e3, 5e3
+        # Known plant H(f1): mag=2.0 (+6.02 dB), phase=-30 deg; H(f2): mag=0.5 (-6.02 dB), phase=-120 deg
+        x = 0.1 * np.sin(2 * np.pi * f1 * t) + 0.1 * np.sin(2 * np.pi * f2 * t)
+        y = -(
+            0.2 * np.sin(2 * np.pi * f1 * t - math.radians(30.0))
+            + 0.05 * np.sin(2 * np.pi * f2 * t - math.radians(120.0))
+        )
+        fra_csv = self.tmp / "fra_tran.csv"
+        with fra_csv.open("w", encoding="utf-8") as fh:
+            fh.write("time,VINJ,VRESP\n")
+            for ti, xi, yi in zip(t, x, y, strict=True):
+                fh.write(f"{ti:.9e},{xi:.7f},{yi:.7f}\n")
+        fra_res = analyze_fra(fra_csv, input_col="VINJ", output_col="VRESP", freqs_hz=[f1, f2], negate=True)
+        self.assertTrue(fra_res["ok"] and fra_res["coherent_multisine"])
+        self.assertAlmostEqual(fra_res["points"][0]["mag_db"], 20.0 * math.log10(2.0), delta=0.1)
+        self.assertAlmostEqual(fra_res["points"][0]["phase_deg"], -30.0, delta=0.5)
+        self.assertAlmostEqual(fra_res["points"][1]["mag_db"], 20.0 * math.log10(0.5), delta=0.1)
+        self.assertAlmostEqual(fra_res["points"][1]["phase_deg"], -120.0, delta=0.5)
+
+        # 4. Three-track Bode comparison detecting 500 ns unmodeled transport delay + LCO check
+        f_grid = [1e3, 3e3, 1e4, 3e4, 1e5, 2e5]
+        theory_pts = [{"freq_hz": f, "mag_db": 20.0 - 20.0 * math.log10(f / 1e3), "phase_deg": -90.0} for f in f_grid]
+        delay_s = 500e-9
+        delayed_csv = self.tmp / "delayed_ac.csv"
+        with delayed_csv.open("w", encoding="utf-8") as fh:
+            fh.write("freq,gain_db,phase_deg\n")
+            for pt in theory_pts:
+                ph_std = pt["phase_deg"] - 360.0 * pt["freq_hz"] * delay_s
+                fh.write(f"{pt['freq_hz']:.6e},{pt['mag_db']:.4f},{ph_std + 180.0:.4f}\n")
+        pop_track = load_bode_track_from_csv(delayed_csv, phase_convention="simplis_bode")
+        cmp_res = compare_stability_tracks({"points": theory_pts}, pop_ac=pop_track)
+        self.assertAlmostEqual(cmp_res["summary"]["theory_vs_pop_ac"]["delta_td_ns"], 500.0, delta=10.0)
+        self.assertTrue(any(a["category"] == "unmodeled_delay" for a in cmp_res["attributions"]))
+        self.assertFalse(lco_criterion(vout=1.2, vin=12.0, adc_bits=10, adc_vref=2.0, dpwm_bits=12)["lco_free_necessary"])
+        self.assertTrue(lco_criterion(vout=1.2, vin=12.0, adc_bits=10, adc_vref=2.0, dpwm_bits=14)["lco_free_necessary"])
+
+        # 5. Enhanced SIMPLIS Error ID diagnostics (5020, 1050, 1077, iverilog)
+        d_5020 = diagnose_log_text("<<<<<<<< Error Message ID: 5020 >>>>>>>>\nPOP failed without registering the triggering condition")
+        self.assertEqual(d_5020[0]["category"], "pop_trigger_timeout")
+        d_1050 = diagnose_log_text("<<<<<<<< Error Message ID: 1050 >>>>>>>>\nPWL source NSEG exceeds limit")
+        self.assertEqual(d_1050[0]["category"], "pwl_nseg_limit")
+        d_1077 = diagnose_log_text("<<<<<<<< Error Message ID: 1077 >>>>>>>>\nCapacitor voltage loop")
+        self.assertEqual(d_1077[0]["category"], "topology_loop_or_singular")
+        d_vpi = diagnose_log_text("iverilog error: simplis_verilog.vpi port width mismatch")
+        self.assertEqual(d_vpi[0]["category"], "verilog_cosim_error")
+
+        # 6. Bilingual CN->EN library query expansion
+        exp_pid = expand_bilingual_query("数字PID")
+        self.assertTrue(any("pid" in g for g in exp_pid))
+        exp_bode = expand_bilingual_query("波特探针")
+        self.assertTrue(any("bode_probe2" in g for g in exp_bode))
+
+        # 7. Zero-GUI topology NetGraph diff + MCP design_calc invocation
+        s1 = self.tmp / "before.sxsch"
+        s2 = self.tmp / "after.sxsch"
+        base_sx = (
+            ".SymbolLibrary\n.Symbol\nAttributes name=\"resz\"\nPin name=\"P\" order=1 x=0 y=0\nPin name=\"N\" order=2 x=0 y=360\n.EndSymbol\n.EndSymbolLibrary\n"
+            ".Instance\nAttributes name=\"resz\" x=0 y=0 orient=0\nProperty name=\"REF\" value=\"R1\"\nProperty name=\"VALUE\" value=\"1k\"\n.EndInstance\n"
+        )
+        s1.write_text(base_sx, encoding="utf-8")
+        s2.write_text(base_sx.replace('value="1k"', 'value="2.2k"'), encoding="utf-8")
+        tdiff = diff_topologies(s1, s2)
+        self.assertTrue(tdiff["ok"] and tdiff["changed"])
+        self.assertEqual(tdiff["component_value_changes"]["R1"], {"before": "1k", "after": "2.2k"})
+
+        mcp_calc = mcp_server.simplis_design_calc(
+            mode="buck", params={"vin": 12.0, "vout": 3.3, "iout": 3.0, "fsw": 500e3}
+        )
+        self.assertTrue(mcp_calc["ok"])
+
+        # 8. FastMCP strict JSON serialization & v0.5.0 adversarial audit regressions:
+        #    (a) exact K_c=0 4-phase Buck (12V->3V), esr_ohm=0, and unstable pcm_slope must NOT raise non-finite ToolError
+        for mode_name, p_dict in [
+            ("buck", {"vin": 12.0, "vout": 3.0, "iout": 20.0, "fsw": 500e3, "n_phases": 4, "esr_ohm": 0.0}),
+            ("pcm_slope", {"vin": 12.0, "vout": 9.0, "l_h": 4.7e-6, "fsw": 500e3, "se_slope": 0.0}),
+        ]:
+            tool_out = asyncio.run(mcp_server.mcp.call_tool("simplis_design_calc", {"mode": mode_name, "params": p_dict}))
+            self.assertIsNotNone(tool_out)
+
+        #    (b) End-to-end size_buck -> digital_pid -> simplis_compare_stability(z_loop_spec) via FastMCP call_tool
+        b_dig = size_buck(vin=12.0, vout=3.3, iout=3.0, fsw=500e3, esr_ohm=5e-3)
+        dpid = synthesize_compensator(b_dig, fc_hz=30e3, pm_target_deg=60.0, comp_type="digital_pid", fs_hz=500e3)
+        z_spec = {
+            "vin": 12.0,
+            "l_h": b_dig["inductor"]["l_phase_h"],
+            "c_f": b_dig["capacitor"]["c_out_f"],
+            "esr_ohm": 5e-3,
+            "r_load": 3.3 / 3.0,
+            "ts": 1.0 / 500e3,
+            "ctrl_b": dpid["b"],
+            "ctrl_a": dpid["a"],
+        }
+        z_res = asyncio.run(mcp_server.mcp.call_tool("simplis_compare_stability", {"z_loop_spec": z_spec}))
+        self.assertIsNotNone(z_res)
+        direct_z = mcp_server.simplis_compare_stability(z_loop_spec=z_spec)
+        self.assertTrue(direct_z["ok"] and direct_z["z_closed_loop"]["is_stable"])
+
+        #    (c) load_bode_track_from_csv accepts SIMetrix substring headers & rejects invalid phase_convention
+        sub_csv = self.tmp / "simetrix_probe_bode.csv"
+        sub_csv.write_text(
+            "Frequency(Hz),Gain_dB(Bode_Probe2),Phase(deg)\n1e3,20,85\n1e4,0,60\n1e5,-20,-10\n",
+            encoding="utf-8",
+        )
+        sub_track = load_bode_track_from_csv(sub_csv)
+        self.assertEqual(len(sub_track["points"]), 3)
+        with self.assertRaises(ValueError):
+            analyze_bode(sub_csv, phase_convention="bad_mode")
+
+        #    (d) analyze_fra preserves duplicate switching-edge timestamps (no np.interp overwrite!)
+        dup_csv = self.tmp / "dup_edge_fra.csv"
+        # Square wave of amplitude +-1 at 1 kHz with exact vertical step edges (duplicate timestamps)
+        # Fundamental Fourier coefficient of +-1 square wave is 4/pi => gain of 2*sq / sq == 2.0 (+6.02 dB), phase 0 deg
+        t_rows = [
+            (0.0, 1.0, -2.0),
+            (0.5e-3, 1.0, -2.0),
+            (0.5e-3, -1.0, 2.0),
+            (1.0e-3, -1.0, 2.0),
+            (1.0e-3, 1.0, -2.0),
+            (1.5e-3, 1.0, -2.0),
+            (1.5e-3, -1.0, 2.0),
+            (2.0e-3, -1.0, 2.0),
+        ]
+        with dup_csv.open("w", encoding="utf-8") as fh:
+            fh.write("time,X,Y\n")
+            for ti, xi, yi in t_rows:
+                fh.write(f"{ti:.9e},{xi:.4f},{yi:.4f}\n")
+        dup_fra = analyze_fra(dup_csv, input_col="X", output_col="Y", freqs_hz=[1e3], negate=True)
+        self.assertAlmostEqual(dup_fra["points"][0]["mag_db"], 20.0 * math.log10(2.0), delta=0.05)
+        self.assertAlmostEqual(dup_fra["points"][0]["phase_deg"], 0.0, delta=0.2)
+
+        #    (e) diff_topologies catches symbol & analysis changes + missing file returns ok=False
+        s3 = self.tmp / "sym_an.sxsch"
+        s3.write_text(
+            base_sx.replace('name="resz"', 'name="cap"') + 'Text value=".SIMULATOR SIMPLIS\\n.TRAN 100u 0\\n.SIMULATOR DEFAULT"\n',
+            encoding="utf-8",
+        )
+        tdiff2 = diff_topologies(s1, s3)
+        self.assertTrue(tdiff2["ok"] and tdiff2["changed"] and tdiff2["analyses_changed"])
+        self.assertIn("R1", tdiff2["component_symbol_changes"])
+        self.assertFalse(diff_topologies(s1, self.tmp / "nonexistent.sxsch")["ok"])
+
+    def test_mcp_server_registers_30_tools(self) -> None:
         tools = asyncio.run(mcp_server.mcp.list_tools())
         names = sorted(t.name for t in tools)
         expected = sorted(
@@ -396,9 +576,12 @@ class TestSimplisAgentBridgeOffline(unittest.TestCase):
                 "simplis_summarize_topology",
                 "simplis_search_library",
                 "simplis_patch_schematic",
+                "simplis_design_calc",
                 "simplis_run_sim",
                 "simplis_query_results",
                 "simplis_extract_metrics",
+                "simplis_analyze_fra",
+                "simplis_compare_stability",
                 "simplis_measure",
                 "simplis_sweep_params",
                 "simplis_auto_tune",

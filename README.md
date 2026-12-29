@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-27%20tools%20(stdio)-teal.svg)](#local-mcp-server-27-tools)
+[![MCP: FastMCP stdio](https://img.shields.io/badge/MCP-30%20tools%20(stdio)-teal.svg)](#local-mcp-server-30-tools)
 
 English | [简体中文](README_zh.md)
 
@@ -21,7 +21,7 @@ SIMetrix/SIMPLIS <= 9.1 does not provide an embedded Python API (`import simetri
 1. **Zero Source Contamination**: Never modifies user schematics, sub-blocks, or libraries (safe on read-only UNC/NAS vaults). Every simulation stages isolated copies into `workdir/<job_id>/` — including multi-level `.sxcmp`/`.sxsch` trees and `.INCLUDE`/`.LIB` files.
 2. **Closed-Loop Verification & Auto-Tuning**: Drive POP / AC Bode / TRAN simulations, automatically recover non-convergent POP via native `.TRAN` warm-up + `.OPTIONS POP_USE_TRAN_SNAPSHOT`, extract power-electronics metrics ($f_c$, PM, GM, ripple, soft-start, load-step, ZVS, efficiency), and auto-tune compensators in log-space with E24 snapping.
 3. **Deterministic Schematic Generation & Patching**: Decouple the LLM from fragile canvas coordinates via `YAML topology spec -> deterministic layout compiler -> .sxscr -> .sxsch + Netlist /diag audit`, using empirically calibrated local symbol pin coordinates (`pin_calibrator.py`), plus safe incremental patching (`schematic_patcher.py`) on existing schematics.
-4. **27-Tool Local MCP Server (`stdio`) + Hierarchical `.sxcmp` Component Lifecycle**: Zero listening ports by default, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports active-window awareness (`schematic="active"`), GUI window governance & live snapshots (`simplis_gui_control`), zero-rerun `.sxdat` waveform querying (`simplis_query_results`), dual SIMPLIS / SIMetrix SPICE engines, background async jobs (`simplis_jobs`), optional inline MCP `ImageContent` (`return_image=True`), plus a full **`.sxcmp` hierarchical component suite** (YAML → descendable `.sxcmp` builder with `TabValueDialog`, line-level YAML manifest editor with backups & `.GLOBALVAR` sync, parent-instance sync, and an on-demand `127.0.0.1` token-protected WYSIWYG HTML dialog layout editor).
+4. **30-Tool Local MCP Server (`stdio`) + Design-First Sizing, S/Z/FRA Stability & Hierarchical `.sxcmp` Lifecycle**: Zero listening ports by default, ~0% CPU when idle, never spawns duplicate GUI instances (`gui_reuse_only`), supports first-principles converter sizing & compensator synthesis (`simplis_design_calc`), time-domain Lock-In FRA (`simplis_analyze_fra`), three-track S/Z/POP-AC/FRA physical attribution (`simplis_compare_stability`), bilingual CN/EN symbol search, NetGraph diff, active-window awareness (`schematic="active"`), GUI window governance, dual SIMPLIS / SPICE engines, async background jobs, and the full `.sxcmp` hierarchical component builder / WYSIWYG HTML editor suite.
 
 ---
 
@@ -120,7 +120,7 @@ python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch
 
 ---
 
-## Local MCP Server (27 Tools)
+## Local MCP Server (30 Tools)
 
 `src/mcp_server.py` runs over `stdio` (starts/stops with your Agent client, zero background daemon ports).
 
@@ -131,12 +131,15 @@ python -X utf8 src/component_instance_sync.py "<component.sxcmp>" "<parent.sxsch
 | `simplis_get_active_context` | Yes | Query currently open schematics, active schematic path, selected REFs, and loaded memory data groups |
 | `simplis_inspect_hierarchy` | No | Read-only inspection of multi-level `.sxsch`/`.sxcmp` trees, `.VAR`/`.GLOBALVAR`, instances & probes (supports `schematic="active"`) |
 | `simplis_lint_schematic` | No | Static schematic linter + cross-layer `.VAR`/`.GLOBALVAR` effective-value & shadowing resolver |
-| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin connectivity extractor for unfamiliar `.sxsch`/`.sxcmp` files |
-| `simplis_search_library` | No | Search local `.sxslb` symbols and `.lb`/`.lib` subcircuits (returns pins, templates & calibrated alias) |
+| `simplis_summarize_topology` | No | Zero-GUI reverse semantic topology & net-to-pin extractor (or NetGraph diff when `compare_with` is set) |
+| `simplis_search_library` | No | Bilingual (CN/EN) search over local `.sxslb` symbols and `.lb`/`.lib` subcircuits (returns pins, templates & aliases) |
 | `simplis_patch_schematic` | ASCII: No / Mount: Yes | Safe incremental patcher (`set_prop`, `set_var`, `strip_print_all`, `disable_probe`, `add_vprobe`, `add_shunt_rc`, `add_ac_injection`) |
+| `simplis_design_calc` | No | First-principles converter sizing (`buck`/`boost`/`buck_boost`/`flyback`/`llc`), Type-II/III/OTA/digital PID synthesis, PCM/ACOT checks |
 | `simplis_run_sim` | Yes | Isolated **SIMPLIS** (POP/AC/TRAN + POP snapshot recovery) or **SIMetrix SPICE** (`.OP`/`.DC`/`.AC`/`.TRAN`) run; supports `schematic="active"` |
 | `simplis_query_results` | Yes | Zero-rerun inspection/export/operating-point summary from loaded memory groups or disk `.sxdat` files |
-| `simplis_extract_metrics` | No | AC Bode (`fc`/`PM`/`GM`) & TRAN (`Vout`/ripple/soft-start/load-step/multiphase) metrics + PNG (`return_image=True`) |
+| `simplis_extract_metrics` | No | AC Bode (`fc`/PM/global-min GM across all phase crossings) & TRAN metrics + PNG (supports `.csv.gz` & `return_image=True`) |
+| `simplis_analyze_fra` | No | Time-domain Lock-In quadrature DFT FRA on transient CSVs for nonlinear/digital/ACOT/Verilog loops (`return_image=True`) |
+| `simplis_compare_stability` | No | S/Z-domain pole radius & LCO check + 3-track Bode comparison (Theory vs POP+AC vs FRA) with physical delay/gain attribution |
 | `simplis_measure` | No | Safe AST `.meas` expression engine (`rms`/`avg`/`integ`/`freq`/`duty`/`pp`/`pk`) + stress / efficiency / ZVS check |
 | `simplis_sweep_params` | Yes | Grid / Corner / Monte Carlo + Worst-Case sweep (3σ yield & histograms; supports `async_mode=True`) |
 | `simplis_auto_tune` | Yes | Log-space Nelder-Mead compensator tuning + E24 snapping + before/after Bode PNG (`async_mode=True`, `return_image=True`) |
@@ -217,13 +220,15 @@ simplis-agent-bridge/
 │   ├── component_instance_sync.py# Sync updated .sxcmp template/visibility to placed parent .sxsch instances
 │   ├── component_editor.py       # Local token-protected 127.0.0.1 WYSIWYG HTML editor service
 │   ├── component_editor*.html    # Visual drag-and-drop dialog layout + form + raw YAML editor UI
-│   ├── metrics.py                # Bode, TRAN, safe AST .meas evaluator, stress / efficiency / ZVS
+│   ├── design_calc.py            # First-principles converter sizing, Type-II/III/PID synthesis, PCM/ACOT checks
+│   ├── stability.py              # S/Z-domain poles, Tustin/ZOH, LCO criterion & 3-track physical Bode attribution
+│   ├── metrics.py                # Bode (global-min GM), TRAN, Lock-In FRA, safe AST .meas, stress / efficiency / ZVS
 │   ├── auto_tune.py              # Log-space compensator optimizer + E24 snapping
 │   ├── sweep.py                  # Grid / Corner / Monte Carlo + Worst-Case runner & 3-sigma histograms
 │   ├── jobs.py                   # Thread-backed async background job queue
 │   ├── pin_calibrator.py         # Empirical local symbol pin calibrator -> data/symbol_pins.json
 │   ├── schematic_gen.py          # Deterministic YAML -> .sxscr -> .sxsch compiler + Netlist /diag
-│   ├── mcp_server.py             # 27-tool FastMCP stdio server
+│   ├── mcp_server.py             # 30-tool FastMCP stdio server
 │   └── templates/                # Verified .sxscr script templates (SIMPLIS & SIMetrix SPICE)
 └── tests/
     ├── test_offline.py           # Zero-GUI offline simulation/metrics/MCP regression suite (CI-ready)
@@ -247,7 +252,8 @@ python -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 
 ## Acknowledgments
 
-The hierarchical `.sxcmp` component builder, YAML manifest line-level patcher, parent-instance sync, and local WYSIWYG HTML dialog editor were integrated from [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge) and adapted to this repository's `CloseSheet /noerr /force` governance, isolated workdir layout, self-contained CI test suite, and `verify.py` quality gate.
+- The hierarchical `.sxcmp` component builder, YAML manifest line-level patcher, parent-instance sync, and local WYSIWYG HTML dialog editor were integrated from [williamszy/simplis-agent-bridge](https://github.com/williamszy/simplis-agent-bridge) and adapted to this repository's `CloseSheet /noerr /force` governance, isolated workdir layout, self-contained CI test suite, and `verify.py` quality gate.
+- The first-principles power-stage sizing engine (`design_calc.py`), S/Z-domain & three-track stability attribution engine (`stability.py`), Lock-In FRA concept, global-minimum GM rule, bilingual CN/EN device aliases, and expanded SIMPLIS/Verilog error diagnostic rules were adapted from [Liuxd-1230/simplis-automation](https://github.com/Liuxd-1230/simplis-automation) (MIT License).
 
 ---
 

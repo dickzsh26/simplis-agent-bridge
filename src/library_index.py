@@ -151,21 +151,107 @@ def _build_index(install_root: Path, extra_dirs: list[Path] | None = None) -> di
     return data
 
 
-def _score_match(tokens: list[str], name: str, extra: str, prefer_simplis: bool, is_simplis: bool) -> float:
+# Bilingual CN <-> EN power-electronics query aliases (adapted from Liuxd-1230/simplis-automation, MIT)
+BILINGUAL_ALIASES: dict[str, tuple[str, ...]] = {
+    "电阻": ("res", "resistor"),
+    "电容": ("cap", "capacitor"),
+    "电感": ("ind", "inductor"),
+    "耦合电感": ("coupled", "inductor", "mutual", "xfmr"),
+    "变压器": ("transformer", "xfmr", "tx", "tx3_sat"),
+    "磁芯": ("core", "saturable", "inductor"),
+    "分段线性": ("pwl", "pwlr", "vpwl", "ipwl"),
+    "功率管": ("mosfet", "nmos", "pmos", "pwrmos", "switch", "vcswitch"),
+    "开关管": ("mosfet", "nmos", "switch", "vcswitch"),
+    "开关": ("switch", "vcswitch", "ccswitch", "simplis_prim_vcswitch"),
+    "压控开关": ("vcswitch", "simplis_prim_vcswitch"),
+    "二极管": ("diode", "dio"),
+    "肖特基": ("schottky", "diode"),
+    "稳压管": ("zener", "diode"),
+    "光耦": ("opto", "coupler", "pc817", "tl431"),
+    "直流电压源": ("dc_source", "voltage", "source"),
+    "直流电流源": ("dc_isource", "current", "source"),
+    "交流电压源": ("ac_source", "ac", "source"),
+    "脉冲": ("pulse", "vwave", "iwave", "square"),
+    "脉冲源": ("vwave_v2", "iwave_v2", "pulse"),
+    "斜坡": ("ramp", "sawtooth", "vwave_v2", "vpwl"),
+    "锯齿波": ("sawtooth", "ramp", "vwave_v2"),
+    "负载": ("load", "dc_isource", "iwave_v2", "ipwl"),
+    "压控电压源": ("vcvs",),
+    "压控电流源": ("vccs",),
+    "运放": ("opamp", "amp", "opamp_param"),
+    "放大器": ("opamp", "amp", "vcvs"),
+    "跨导": ("vccs", "ota", "transconductance"),
+    "比较器": ("comp", "comparator", "simplis_digi1_comp"),
+    "锁存器": ("latch", "srlatch", "simplis_digi1_srlatch"),
+    "触发器": ("dff", "flip", "flop", "simplis_digi1_dff"),
+    "死区": ("deadtime", "delay", "driver", "buf"),
+    "驱动": ("driver", "totem", "buf", "gate"),
+    "单稳态": ("1shot", "oneshot", "simplis_1shot"),
+    "加法器": ("summer", "simplis_summer", "adder"),
+    "乘法器": ("multiplier", "mult"),
+    "限幅器": ("limiter", "clamp"),
+    "压控振荡器": ("vco", "simplis_vco"),
+    "拉普拉斯": ("laplace", "simplis_laplacexfer", "xfer"),
+    "传递函数": ("laplace", "simplis_laplacexfer", "dtf", "filter"),
+    "采样保持": ("snh", "sample", "hold", "simplis_dtf_snh"),
+    "数字滤波器": ("dtf", "filter", "simplis_dtf_"),
+    "数字pid": ("pid", "simplis_dtf_pid", "dtf"),
+    "数字控制": ("simplis_sd_", "systemdesigner", "dtf", "epwm"),
+    "调制器": ("pwm", "epwm", "modulator"),
+    "波特探针": ("bode", "bode_probe2", "simplis_sd_bode_probe"),
+    "环路注入": ("bode_probe2", "ac_source", "bode"),
+    "电流探针": ("inlinecurrentprobe", "current", "probe"),
+    "电压探针": ("probev_new", "voltage", "probe"),
+    "探针": ("probe", "bode_probe2", "inlinecurrentprobe", "probev_new"),
+    "稳态触发": ("periodic_op", "periodic_op_v8", "pop"),
+    "接地": ("gnd", "ground"),
+    "网络标签": ("term", "terminal", "label"),
+    "子模块端口": ("modport", "port"),
+}
+
+
+def expand_bilingual_query(query: str) -> list[tuple[str, ...]]:
+    """Expand a query (Chinese or English) into AND-ed groups of OR-ed search terms."""
+    raw_tokens = [t.strip().lower() for t in re.split(r"[\s,，、;；]+", query.strip()) if t.strip()]
+    groups: list[tuple[str, ...]] = []
+    for tok in raw_tokens:
+        if tok in BILINGUAL_ALIASES:
+            groups.append((tok, *BILINGUAL_ALIASES[tok]))
+            continue
+        matched: list[str] = [tok]
+        for alias_key, targets in BILINGUAL_ALIASES.items():
+            if alias_key in tok:
+                for t in targets:
+                    if t not in matched:
+                        matched.append(t)
+        groups.append(tuple(matched))
+    return groups
+
+
+def _score_match(
+    token_groups: list[tuple[str, ...]],
+    name: str,
+    extra: str,
+    prefer_simplis: bool,
+    is_simplis: bool,
+) -> float:
     nl = name.lower()
     el = extra.lower()
     score = 0.0
-    for tok in tokens:
-        if nl == tok:
-            score += 100.0
-        elif nl.startswith(tok):
-            score += 40.0
-        elif tok in nl:
-            score += 25.0
-        elif tok in el:
-            score += 8.0
-        else:
+    for group in token_groups:
+        best = 0.0
+        for tok in group:
+            if nl == tok:
+                best = max(best, 100.0)
+            elif nl.startswith(tok):
+                best = max(best, 40.0)
+            elif tok in nl:
+                best = max(best, 25.0)
+            elif tok in el:
+                best = max(best, 8.0)
+        if best <= 0.0:
             return 0.0
+        score += best
     if prefer_simplis and is_simplis:
         score += 12.0
     return score
@@ -195,7 +281,7 @@ def search_library(
         return {"ok": False, "error": "SIMetrix installation directory not found."}
 
     idx = _build_index(install_root, [Path(d) for d in (extra_dirs or [])])
-    tokens = [t.strip().lower() for t in re.split(r"[\s,]+", query.strip()) if t.strip()]
+    token_groups = expand_bilingual_query(query)
 
     # Load currently calibrated aliases from data/symbol_pins.json so caller knows what is ready to use
     calibrated_map: dict[str, str] = {}
@@ -221,7 +307,7 @@ def search_library(
                     s["properties"].get("SIMPLIS_TEMPLATE", ""),
                 ]
             )
-            sc = _score_match(tokens, s["name"], extra, True, s["has_simplis"]) if tokens else (10.0 if s["has_simplis"] else 1.0)
+            sc = _score_match(token_groups, s["name"], extra, True, s["has_simplis"]) if token_groups else (10.0 if s["has_simplis"] else 1.0)
             if sc > 0:
                 item = {
                     **s,
@@ -236,7 +322,7 @@ def search_library(
             if simplis_only and not m["is_simplis"]:
                 continue
             extra = f"{m['library']} {m['vars']}"
-            sc = _score_match(tokens, m["name"], extra, True, m["is_simplis"]) if tokens else (10.0 if m["is_simplis"] else 1.0)
+            sc = _score_match(token_groups, m["name"], extra, True, m["is_simplis"]) if token_groups else (10.0 if m["is_simplis"] else 1.0)
             if sc > 0:
                 mod_hits.append((sc, m))
         mod_hits.sort(key=lambda x: (-x[0], x[1]["name"].lower()))
@@ -244,6 +330,7 @@ def search_library(
     return {
         "ok": True,
         "query": query,
+        "expanded_terms": [list(g) for g in token_groups],
         "install_root": idx["install_root"],
         "indexed_symbols": len(idx["symbols"]),
         "indexed_subckts": len(idx["subckts"]),
