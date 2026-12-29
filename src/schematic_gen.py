@@ -172,26 +172,25 @@ def _pick_orientation(
 
 
 def _emit_term_at(lines: list[str], x: int, y: int, net_name: str, direction: str) -> None:
-    """Emit a SIMetrix `term` symbol with direction-aware orientation and text flag (zero body overlap!).
+    """Emit a SIMetrix `term` symbol with direction-aware orientation.
 
-    direction indicates which way the stub exited the component:
-      - "left":  square left (ori=4), text strictly LEFT  (flags=0)
-      - "right": square right (ori=0), text strictly RIGHT (flags=2)
-      - "up":    square right (ori=0), text strictly TOP   (flags=1)
-      - "down":  square right (ori=0), text strictly BOTTOM (flags=3)
+    Leave VALUE text placement at the SIMetrix default by NOT passing
+    ``Prop /flags``.  The saved default is ``normal="Right" rotated="Bottom"``,
+    which puts the label on the side away from the connection point for every
+    orientation (including mirrored ``M0`` and rotated ``N90`` / ``N270``).
+    Manually forcing flags causes inconsistent placement: in particular, the
+    normal-position field reads reversed for a mirrored ``M0`` terminal.
+
+    ``direction`` controls orientation only:
+      - "left":  square left (ori=4)
+      - "right": square right (ori=0)
+      - "up":    square right (ori=0)
+      - "down":  square right (ori=0)
     """
     lines.append("Unselect")
-    if direction == "left":
-        # Note: orient=4 mirrors horizontal auto-pos flags, so flag=1 (Top) places text cleanly above the box
-        ori, flag = 4, 1
-    elif direction == "up":
-        ori, flag = 0, 1
-    elif direction == "down":
-        ori, flag = 0, 3
-    else:
-        ori, flag = 0, 2
+    ori = 4 if direction == "left" else 0
     lines.append(f"Inst /noerr /select /loc {x} {y} {ori} term")
-    lines.append(f"Prop /noerr /flags {flag} VALUE {_sx_prop_arg(net_name)}")
+    lines.append(f"Prop /noerr VALUE {_sx_prop_arg(net_name)}")
 
 
 def _emit_gnd_at(lines: list[str], x: int, y: int) -> None:
