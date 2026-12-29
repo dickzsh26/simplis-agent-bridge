@@ -147,6 +147,27 @@ f11_directives:
 Calibrated aliases in `data/symbol_pins.json` (25 symbols):
 `resistor` (`resz`), `resistor_box` (`res`), `capacitor` (`cap`), `capacitor_ic` (`cap_ic`), `inductor` (`ind`), `inductor_ic` (`ind_ic`), `vcswitch` (`simplis_prim_vcswitch`), `diode_perfect` (`dio_perfect`), `diode` (`dio`), `dc_vsource` (`dc_source`), `pulse_vsource` (`vwave_v2`), `dc_isource`, `pulse_isource` (`iwave_v2`), `ac_vsource` (`ac_source`), `opamp` (`OPAMP_PARAM_V8`), `vcvs_lim` (`SIMPLIS_VCVS_WITH_LIMITER_V2`), `vco_50` (`SIMPLIS_VCO_50`), `tx_2w` (`tx`), `tx_ct` (`tx3_sat`), `gnd`, `terminal` (`term`), `pop_trigger` (`PERIODIC_OP_V8`), `vprobe` (`probev_new`), `iprobe` (`InlineCurrentProbe`), `bode_probe` (`Bode_Probe2`). Use `simplis_search_library` to discover any additional local `.sxslb` symbols or `.lb` models.
 
+### Terminal (`term`) port text placement — required convention
+
+When adding a new `term` port symbol, use **SIMetrix's default text placement**. After
+`Inst ... term`, set only `Prop /noerr VALUE "<net>"`; do **not** send `Prop /flags <n>`
+and do not set `normal`/`rotated` manually. `src/schematic_gen.py`'s `_emit_term_at()`
+follows this convention and only uses `direction` to choose the symbol orientation
+(`ori=4` for left stubs, `0` otherwise).
+
+- The saved default for the port's `VALUE` property is
+  `normal="Right" rotated="Bottom"`.
+- This places the text on the side away from the connection point for every orientation:
+  left-side `M0` terminals show text on the left, right-side `N0` terminals on the right,
+  top terminals above, and bottom terminals below.
+- The `normal` field's visual left/right effect is reversed for mirrored instances
+  (`orient="M0"`) compared with `N0`. Do not infer the rendered side from the field value
+  alone; verify with an exported PNG (`CopyClipSchem ... /format png`) and crop.
+- When repairing existing terminals, change only the `VALUE` text attributes and keep
+  instance coordinates, orientations and wires intact. Re-netlist afterward and confirm
+  the net/group partition is unchanged. Applying manual `normal="Left"`/`Top` values or
+  `/flags` overrides previously caused inconsistent text directions.
+
 ### 3.1 Lean Simulation, Waveform & Schematic Standards (Default Policy)
 Unless the user explicitly requests exhaustive multi-corner sweeps or internal debug probes:
 1. **No `.PRINT ALL` by default**: Probes (`P_VOUT`, `IP_IL`, `IP_LOAD`) automatically emit targeted `.PRINT` lines. Adding `.PRINT ALL` dumps 60–100+ internal subcircuit nodes into `.sxdat`. Only add explicit `.PRINT V(#VOUT_AC)` when AC Bode needs a non-probed reference node.
